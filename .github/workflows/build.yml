@@ -17,10 +17,11 @@ jobs:
       - run: pyinstaller --noconfirm --onefile --windowed --name "ProjectHubPro" ProjectHubPro.py
       - shell: pwsh
         run: |
+          $v = "4.0.0"
           $c = Get-Content "ProjectHubPro.py" -Raw
-          if ($c -match "APP_VERSION\s*=\s*'([^']+)'") { $v = $Matches } else { $v = "4.0.0" }
-          $json = @{ version = $v; exe_url = "https://github.com{{ github.repository }}/releases/latest/download/ProjectHubPro.exe" } | ConvertTo-Json
-          $json | Out-File -FilePath "version.json" -Encoding utf8
+          if ($c -match "APP_VERSION\s*=\s*'([^']+)'") { $v = $Matches[1] }
+          $url = "https://github.com"
+          "{`"version`": `"$v`", `"exe_url`": `"$url`"}" | Out-File -FilePath "version.json" -Encoding utf8
           echo "TAG=v$v" >> $env:GITHUB_ENV
       - uses: softprops/action-gh-release@v2
         with:
