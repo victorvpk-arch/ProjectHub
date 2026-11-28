@@ -1,4 +1,4 @@
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
 import os
 import re
 import sys
@@ -30,12 +30,13 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '5.1.6'
+APP_VERSION = '5.2.0'
 GITHUB_API_URL = 'https://github.com'
 SECTION_TAGS = ('АР', 'КР', 'КЖ', 'КМД', 'КМ', 'ОВ', 'ВК', 'ОБМ', 'ГП', 'ТХ', 'ЭОМ', 'СС', 'ВЫНОС')
 TRASH_EXTS = ('.bak', '.sv$', '.ac$', '.skb', '.dwl', '.dwl2')
+ARCHIVE_PREFIX = '[АРХИВ] '
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
 def detect_yandex():
     user_home = os.path.expanduser('~')
     for folder in ('Яндекс.Диск', 'Yandex.Disk', 'YandexDisk'):
@@ -61,7 +62,7 @@ def detect_autodesk_versions():
                 cad_ver = 'CAD' + d.__getitem__(slice(-2, None))
     return revit_ver, cad_ver
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
 APP_DATA = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'ProjectHubPro')
 os.makedirs(APP_DATA, exist_ok=True)
 CFG_FILE = os.path.join(APP_DATA, 'config.json')
@@ -72,6 +73,7 @@ DEF_CFG = {
     'base_folder': '00_БАЗА_И_ШАБЛОНЫ',
     'starter_folder': '03_Стартовые_файлы_проекта',
     'projects_folder': '02_ПРОЕКТЫ',
+    'archive_folder': '99_АРХИВ_ЗАВЕРШЕННЫХ',
     'incoming_folder': '07_Входящие_ПДФ_проверка',
     'quarantine_folder': '09_Неопределенный_проект',
     'target_pdf_subfolder': '00_Входящие_PDF_и_ТЗ',
@@ -117,7 +119,7 @@ def parse_ver(v_str):
     nums = re.findall(r'\d+', str(v_str))
     return tuple(int(n) for n in nums)
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -132,6 +134,7 @@ class ProjectHubPro(ctk.CTk):
 
         self.pdf_items = list()
         self.project_list = list()
+        self.active_projects = list()
         self.selected_project = ''
         self.tpl_map = dict()
         self.zip_file_vars = list()
@@ -139,6 +142,7 @@ class ProjectHubPro(ctk.CTk):
         self.remote_exe = None
         self.tray = None
         self.auto_var = tk.BooleanVar(value=bool(self.cfg.get('autopilot', False)))
+        self.show_arch_var = tk.BooleanVar(value=False)
 
         self._bind_clipboard_fix()
         self._ensure_base_dirs()
@@ -150,7 +154,7 @@ class ProjectHubPro(ctk.CTk):
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _bind_clipboard_fix(self):
         def _keypress(event):
             if (event.state & 0x4) != 0:
@@ -173,16 +177,27 @@ class ProjectHubPro(ctk.CTk):
         r = self.cfg.get('root_dir') or detect_yandex()
         b = os.path.join(r, self.cfg.get('base_folder', '00_БАЗА_И_ШАБЛОНЫ'))
         p = os.path.join(r, self.cfg.get('projects_folder', '02_ПРОЕКТЫ'))
+        arch = os.path.join(r, self.cfg.get('archive_folder', '99_АРХИВ_ЗАВЕРШЕННЫХ'))
         i = os.path.join(b, self.cfg.get('incoming_folder', '07_Входящие_ПДФ_проверка'))
         q = os.path.join(b, self.cfg.get('quarantine_folder', '09_Неопределенный_проект'))
         st = os.path.join(b, self.cfg.get('starter_folder', '03_Стартовые_файлы_проекта'))
         ld = self.cfg.get('local_drive', 'D:').rstrip('\\/')
         scan_root = os.path.join(ld + '\\', '01_ЗАМЕРЫ_И_СКАНИРОВАНИЕ')
         return {
-            'root': r, 'base': b, 'projs': p, 'inc': i,
+            'root': r, 'base': b, 'projs': p, 'arch': arch, 'inc': i,
             'quar': q, 'log': os.path.join(i, '_История_перемещений.txt'),
             'starter': st, 'scan_root': scan_root
         }
+
+    def _get_proj_dir(self, key=None):
+        sel = self.selected_project if key is None else key
+        if not sel:
+            return ''
+        paths = self._paths()
+        if sel.startswith(ARCHIVE_PREFIX):
+            real_name = sel.__getitem__(slice(len(ARCHIVE_PREFIX), None))
+            return os.path.join(paths.get('arch'), real_name)
+        return os.path.join(paths.get('projs'), sel)
 
     def _ensure_base_dirs(self):
         p = self._paths()
@@ -197,7 +212,7 @@ class ProjectHubPro(ctk.CTk):
             os.path.join(b, '02_Шаблоны_и_Стандарты', 'SketchUp'),
             os.path.join(b, '02_Шаблоны_и_Стандарты', 'Офис_XLS_DOC_HTML'),
             os.path.join(b, '04_Плагины_и_Скрипты'),
-            p.get('projs'), p.get('inc'), p.get('quar'), p.get('starter')
+            p.get('projs'), p.get('arch'), p.get('inc'), p.get('quar'), p.get('starter')
         )
         for d in subs:
             try:
@@ -205,7 +220,7 @@ class ProjectHubPro(ctk.CTk):
             except Exception:
                 pass
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _build_ui(self):
         top = ctk.CTkFrame(self, height=52, corner_radius=0)
         top.pack(fill='x')
@@ -224,7 +239,7 @@ class ProjectHubPro(ctk.CTk):
         main = ctk.CTkFrame(self, fg_color='transparent')
         main.pack(fill='both', expand=True, padx=10, pady=8)
 
-        left = ctk.CTkFrame(main, width=280)
+        left = ctk.CTkFrame(main, width=285)
         left.pack(side='left', fill='y', padx=(0, 8))
         left.pack_propagate(False)
         ctk.CTkLabel(left, text='ПРОЕКТЫ (клик — выбрать)', font=ctk.CTkFont(weight='bold')).pack(pady=(8, 2))
@@ -233,9 +248,12 @@ class ProjectHubPro(ctk.CTk):
         self.p_search = ctk.CTkEntry(left, placeholder_text='Поиск проекта...')
         self.p_search.pack(fill='x', padx=8, pady=4)
         self.p_search.bind('<KeyRelease>', lambda e: self._render_projs())
+        ctk.CTkCheckBox(left, text='Показать архив завершённых', variable=self.show_arch_var, command=self.refresh_projects, font=ctk.CTkFont(size=12)).pack(anchor='w', padx=10, pady=(2, 4))
         self.p_scroll = ctk.CTkScrollableFrame(left)
         self.p_scroll.pack(fill='both', expand=True, padx=4, pady=4)
-        ctk.CTkButton(left, text='Открыть папку выбранного', command=self._open_sel_proj, fg_color='gray30').pack(fill='x', padx=8, pady=6)
+        ctk.CTkButton(left, text='Открыть папку выбранного', command=self._open_sel_proj, fg_color='gray30').pack(fill='x', padx=8, pady=(4, 3))
+        self.btn_arch = ctk.CTkButton(left, text='В архив (Завершён)', command=self._toggle_archive_proj, fg_color='#5d6d7e')
+        self.btn_arch.pack(fill='x', padx=8, pady=(0, 6))
 
         self.tabs = ctk.CTkTabview(main)
         self.tabs.pack(side='left', fill='both', expand=True)
@@ -253,7 +271,7 @@ class ProjectHubPro(ctk.CTk):
         self._build_tab_pdf(t5)
         self._build_tab_sett(t6)
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _build_tab_new(self, tab):
         ym = datetime.now().strftime('%Y_%m')
         ctk.CTkLabel(tab, text=f'1. Создание НОВОГО ОБЪЕКТА (Авто-префикс: {ym}_)', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(14, 6))
@@ -311,7 +329,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(tab, text='Добавить в выбранный проект', command=self._add_item_to_proj, fg_color='#1f8b4c', height=40, width=320).pack(anchor='w', padx=16, pady=12)
         self._reload_templates()
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _build_tab_pub_zip(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         split = ctk.CTkFrame(tab, fg_color='transparent')
@@ -358,7 +376,7 @@ class ProjectHubPro(ctk.CTk):
         self.ent_album_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
         ctk.CTkButton(m_act, text='Склеить PDF', command=self._merge_pdfs_now, fg_color='#d35400', width=115).pack(side='left')
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _build_tab_ops(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         ctk.CTkLabel(tab, text='4. Папки выдачи, выноски и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
@@ -427,13 +445,20 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(btn_row, text='Сохранить настройки', command=self._save_sett, fg_color='#1f8b4c').pack(side='left', padx=(0, 10))
         ctk.CTkButton(btn_row, text='Проверить обновления сейчас', command=lambda: self.check_upd_async(manual=True), fg_color='#2980b9').pack(side='left')
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def refresh_projects(self):
-        pdir = self._paths().get('projs')
+        paths = self._paths()
+        pdir = paths.get('projs')
+        adir = paths.get('arch')
         if os.path.exists(pdir):
-            self.project_list = sorted(d for d in os.listdir(pdir) if os.path.isdir(os.path.join(pdir, d)))
+            self.active_projects = sorted(d for d in os.listdir(pdir) if os.path.isdir(os.path.join(pdir, d)))
         else:
-            self.project_list = list()
+            self.active_projects = list()
+        items = list(self.active_projects)
+        if self.show_arch_var.get() and os.path.exists(adir):
+            arch_items = sorted(f'{ARCHIVE_PREFIX}{d}' for d in os.listdir(adir) if os.path.isdir(os.path.join(adir, d)))
+            items.extend(arch_items)
+        self.project_list = items
         if self.selected_project not in self.project_list:
             self.selected_project = self.project_list.__getitem__(0) if len(self.project_list) > 0 else ''
         self._update_sel_label()
@@ -441,7 +466,15 @@ class ProjectHubPro(ctk.CTk):
         self._load_proj_files()
 
     def _update_sel_label(self):
-        self.lbl_sel_proj.configure(text=self.selected_project if self.selected_project else 'Не выбран')
+        if not self.selected_project:
+            self.lbl_sel_proj.configure(text='Не выбран', text_color='#3498db')
+            self.btn_arch.configure(text='В архив (Завершён)', fg_color='#5d6d7e')
+        elif self.selected_project.startswith(ARCHIVE_PREFIX):
+            self.lbl_sel_proj.configure(text=self.selected_project, text_color='#f39c12')
+            self.btn_arch.configure(text='Вернуть из архива в работу', fg_color='#2980b9')
+        else:
+            self.lbl_sel_proj.configure(text=self.selected_project, text_color='#3498db')
+            self.btn_arch.configure(text='В архив (Завершён)', fg_color='#5d6d7e')
 
     def _select_proj(self, name):
         self.selected_project = name
@@ -453,7 +486,45 @@ class ProjectHubPro(ctk.CTk):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
             return
-        os.startfile(os.path.join(self._paths().get('projs'), self.selected_project))
+        os.startfile(self._get_proj_dir())
+
+    def _toggle_archive_proj(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        paths = self._paths()
+        if self.selected_project.startswith(ARCHIVE_PREFIX):
+            real_name = self.selected_project.__getitem__(slice(len(ARCHIVE_PREFIX), None))
+            src = os.path.join(paths.get('arch'), real_name)
+            dst = os.path.join(paths.get('projs'), real_name)
+            if os.path.exists(dst):
+                messagebox.showerror('Ошибка', f'В папке 02_ПРОЕКТЫ уже есть папка {real_name}!')
+                return
+            try:
+                shutil.move(src, dst)
+                self.selected_project = real_name
+                self.refresh_projects()
+                messagebox.showinfo('Готово', f'Проект {real_name} возвращён в активную работу!')
+            except Exception as e:
+                messagebox.showerror('Ошибка переноса', f'Не удалось вернуть проект:\n{e}')
+        else:
+            real_name = self.selected_project
+            if not messagebox.askyesno('Архивация объекта', f'Очистить временный мусор (.bak, .0001.rvt, .dwl) и перенести объект\n«{real_name}»\nв папку 99_АРХИВ_ЗАВЕРШЕННЫХ?'):
+                return
+            src = os.path.join(paths.get('projs'), real_name)
+            os.makedirs(paths.get('arch'), exist_ok=True)
+            dst = os.path.join(paths.get('arch'), real_name)
+            if os.path.exists(dst):
+                messagebox.showerror('Ошибка', f'В архиве уже существует папка {real_name}!')
+                return
+            cleaned = self._purge_trash_in_dir(src)
+            try:
+                shutil.move(src, dst)
+                self.selected_project = f'{ARCHIVE_PREFIX}{real_name}' if self.show_arch_var.get() else ''
+                self.refresh_projects()
+                messagebox.showinfo('Готово', f'Проект {real_name} отправлен в архив!\nУдалено временных файлов перед архивацией: {cleaned}')
+            except Exception as e:
+                messagebox.showerror('Ошибка архивации', f'Закройте открытые файлы проекта и повторите:\n{e}')
 
     def _render_projs(self):
         for w in self.p_scroll.winfo_children():
@@ -462,20 +533,24 @@ class ProjectHubPro(ctk.CTk):
         for p in self.project_list:
             if not q or q in p.lower():
                 is_sel = (p == self.selected_project)
+                is_arch = p.startswith(ARCHIVE_PREFIX)
+                fg = '#7e5109' if (is_sel and is_arch) else ('#1f6aa5' if is_sel else 'transparent')
+                tc = '#ffffff' if is_sel else ('#f5b041' if is_arch else ('gray10', 'gray90'))
                 ctk.CTkButton(
                     self.p_scroll,
                     text=p,
                     anchor='w',
-                    fg_color='#1f6aa5' if is_sel else 'transparent',
-                    text_color='#ffffff' if is_sel else ('gray10', 'gray90'),
+                    fg_color=fg,
+                    text_color=tc,
                     height=28,
                     command=lambda f=p: self._select_proj(f)
                 ).pack(fill='x', pady=1)
 
+# FILE: ProjectHubPro_520.py
     def _load_proj_files(self):
         self.zip_file_vars.clear()
         if self.selected_project:
-            proj_dir = os.path.join(self._paths().get('projs'), self.selected_project)
+            proj_dir = self._get_proj_dir()
             if os.path.exists(proj_dir):
                 for root, dirs, files in os.walk(proj_dir):
                     if 'backup' in root.lower().split(os.sep):
@@ -508,7 +583,6 @@ class ProjectHubPro(ctk.CTk):
         for item in self.zip_file_vars:
             item.get('var').set(False)
 
-# FILE: ProjectHubPro_516.py
     def _create_zip_archive(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -519,7 +593,7 @@ class ProjectHubPro(ctk.CTk):
             return
         raw_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_zip_name.get().strip())) or 'Выдача_Заказчику'
         td = datetime.now().strftime('%Y-%m-%d')
-        pub_dir = os.path.join(self._paths().get('projs'), self.selected_project, '04_[PDF]_Выдача_Заказчику')
+        pub_dir = os.path.join(self._get_proj_dir(), '04_[PDF]_Выдача_Заказчику')
         os.makedirs(pub_dir, exist_ok=True)
         zip_name = f'{td}_{raw_name}.zip'
         zip_path = os.path.join(pub_dir, zip_name)
@@ -563,8 +637,9 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Архив {zip_name} собран!\nВключено файлов: {len(picked)} (+ _Состав_передачи.txt)')
 
+# FILE: ProjectHubPro_520.py
     def _add_pdfs_to_merge(self):
-        init_dir = os.path.join(self._paths().get('projs'), self.selected_project) if self.selected_project else self._paths().get('projs')
+        init_dir = self._get_proj_dir() if self.selected_project else self._paths().get('projs')
         files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=(('PDF файлы', '*.pdf'),))
         for f in files:
             if f not in self.merge_pdf_paths:
@@ -619,7 +694,7 @@ class ProjectHubPro(ctk.CTk):
             return
         raw_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_album_name.get().strip())) or 'Альбом'
         td = datetime.now().strftime('%Y-%m-%d')
-        pub_dir = os.path.join(self._paths().get('projs'), self.selected_project, '04_[PDF]_Выдача_Заказчику', f'{td}_{raw_name}')
+        pub_dir = os.path.join(self._get_proj_dir(), '04_[PDF]_Выдача_Заказчику', f'{td}_{raw_name}')
         os.makedirs(pub_dir, exist_ok=True)
         out_pdf = os.path.join(pub_dir, f'{td}_{raw_name}.pdf')
 
@@ -638,7 +713,7 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Альбом {td}_{raw_name}.pdf успешно склеен!\nИтого страниц: {total_pages}')
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _on_soft_change(self):
         self._reload_templates()
 
@@ -750,7 +825,7 @@ class ProjectHubPro(ctk.CTk):
             messagebox.showwarning('Внимание', 'Введите уникальное имя для нового файла/папки!')
             return
         sub_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', raw_sub))
-        target_proj = os.path.join(self._paths().get('projs'), self.selected_project)
+        target_proj = self._get_proj_dir()
         next_pref = self._next_folder_prefix(target_proj)
         ym = datetime.now().strftime('%Y_%m')
         new_base = f'{ym}_{sub_name}'
@@ -814,7 +889,7 @@ class ProjectHubPro(ctk.CTk):
         if msg:
             messagebox.showinfo('Готово', msg)
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _create_pub_dir(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -824,7 +899,7 @@ class ProjectHubPro(ctk.CTk):
             messagebox.showwarning('Внимание', 'Введите описание выдачи (например: КЖ_Альбом)!')
             return
         td = datetime.now().strftime('%Y-%m-%d')
-        tpub = os.path.join(self._paths().get('projs'), self.selected_project, '04_[PDF]_Выдача_Заказчику', f'{td}_{desc}')
+        tpub = os.path.join(self._get_proj_dir(), '04_[PDF]_Выдача_Заказчику', f'{td}_{desc}')
         os.makedirs(tpub, exist_ok=True)
         os.startfile(tpub)
 
@@ -837,7 +912,7 @@ class ProjectHubPro(ctk.CTk):
             messagebox.showwarning('Внимание', 'Введите описание выноски (например: Анкеры_Ось_А)!')
             return
         td = datetime.now().strftime('%Y-%m-%d')
-        tsurv = os.path.join(self._paths().get('projs'), self.selected_project, '05_[ГЕО]_Выноски_и_Геодезия', '02_Файлы_для_приборов', f'{td}_{desc}')
+        tsurv = os.path.join(self._get_proj_dir(), '05_[ГЕО]_Выноски_и_Геодезия', '02_Файлы_для_приборов', f'{td}_{desc}')
         os.makedirs(tsurv, exist_ok=True)
         os.startfile(tsurv)
 
@@ -870,11 +945,7 @@ class ProjectHubPro(ctk.CTk):
             msg += f'\nПропущено (заняты открытыми программами): {locked}'
         messagebox.showinfo('Готово', msg)
 
-    def _clean_selected_proj(self):
-        if not self.selected_project:
-            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
-            return
-        cpath = os.path.join(self._paths().get('projs'), self.selected_project)
+    def _purge_trash_in_dir(self, cpath):
         deleted = 0
         for root, dirs, files in os.walk(cpath):
             for f in files:
@@ -885,6 +956,13 @@ class ProjectHubPro(ctk.CTk):
                         deleted += 1
                     except Exception:
                         pass
+        return deleted
+
+    def _clean_selected_proj(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        deleted = self._purge_trash_in_dir(self._get_proj_dir())
         self._load_proj_files()
         messagebox.showinfo('Готово', f'Мусор в проекте {self.selected_project} удален!\nУдалено файлов: {deleted}')
 
@@ -912,12 +990,12 @@ class ProjectHubPro(ctk.CTk):
             bproj = '09_Неопределенный_проект (Карантин)'
             bsc = 0
             for k, v in self.cfg.get('aliases', {}).items():
-                if k and re.search(re.escape(k), blob, re.I) and v in self.project_list:
+                if k and re.search(re.escape(k), blob, re.I) and v in self.active_projects:
                     bproj = v
                     bsc = 999
                     break
             if bsc < 999:
-                for pr in self.project_list:
+                for pr in self.active_projects:
                     sc = sum(1 for w in re.split(r'[\s_\-\.]+', pr) if len(w) >= 4 and not w.isdigit() and w.upper() not in stop and re.search(re.escape(w.__getitem__(slice(0, 6))), blob, re.I))
                     if sc > bsc:
                         bsc = sc
@@ -933,12 +1011,12 @@ class ProjectHubPro(ctk.CTk):
             res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
         self.after(0, lambda: self._render_pdfs(res))
 
-# FILE: ProjectHubPro_516.py
+# FILE: ProjectHubPro_520.py
     def _render_pdfs(self, res):
         for w in self.pdf_scroll.winfo_children():
             w.destroy()
         self.pdf_items.clear()
-        opts = list(('09_Неопределенный_проект (Карантин)',)) + self.project_list
+        opts = list(('09_Неопределенный_проект (Карантин)',)) + self.active_projects
         for it in res:
             r = ctk.CTkFrame(self.pdf_scroll)
             r.pack(fill='x', pady=3)
