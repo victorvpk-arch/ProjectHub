@@ -1,4 +1,4 @@
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
 import os
 import re
 import sys
@@ -30,13 +30,13 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '5.2.2'
+APP_VERSION = '5.2.3'
 GITHUB_API_URL = 'https://github.com'
 SECTION_TAGS = ('АР', 'КР', 'КЖ', 'КМД', 'КМ', 'ОВ', 'ВК', 'ОБМ', 'ГП', 'ТХ', 'ЭОМ', 'СС', 'ВЫНОС')
 TRASH_EXTS = ('.bak', '.sv$', '.ac$', '.skb', '.dwl', '.dwl2')
 ARCHIVE_PREFIX = '[АРХИВ] '
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
 def detect_yandex():
     user_home = os.path.expanduser('~')
     for folder in ('Яндекс.Диск', 'Yandex.Disk', 'YandexDisk'):
@@ -62,7 +62,7 @@ def detect_autodesk_versions():
                 cad_ver = 'CAD' + d.__getitem__(slice(-2, None))
     return revit_ver, cad_ver
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
 APP_DATA = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'ProjectHubPro')
 os.makedirs(APP_DATA, exist_ok=True)
 CFG_FILE = os.path.join(APP_DATA, 'config.json')
@@ -119,7 +119,7 @@ def parse_ver(v_str):
     nums = re.findall(r'\d+', str(v_str))
     return tuple(int(n) for n in nums)
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -154,7 +154,7 @@ class ProjectHubPro(ctk.CTk):
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def _bind_clipboard_fix(self):
         def _keypress(event):
             if (event.state & 0x4) != 0:
@@ -220,7 +220,7 @@ class ProjectHubPro(ctk.CTk):
             except Exception:
                 pass
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def _build_ui(self):
         top = ctk.CTkFrame(self, height=52, corner_radius=0)
         top.pack(fill='x')
@@ -271,7 +271,7 @@ class ProjectHubPro(ctk.CTk):
         self._build_tab_pdf(t5)
         self._build_tab_sett(t6)
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def _build_tab_new(self, tab):
         ym = datetime.now().strftime('%Y_%m')
         ctk.CTkLabel(tab, text=f'1. Создание НОВОГО ОБЪЕКТА (Авто-префикс: {ym}_)', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(14, 6))
@@ -329,7 +329,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(tab, text='Добавить в выбранный проект', command=self._add_item_to_proj, fg_color='#1f8b4c', height=40, width=320).pack(anchor='w', padx=16, pady=12)
         self._reload_templates()
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def _build_tab_pub_zip(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         split = ctk.CTkFrame(tab, fg_color='transparent')
@@ -376,7 +376,7 @@ class ProjectHubPro(ctk.CTk):
         self.ent_album_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
         ctk.CTkButton(m_act, text='Склеить PDF', command=self._merge_pdfs_now, fg_color='#d35400', width=115).pack(side='left')
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def _build_tab_ops(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         ctk.CTkLabel(tab, text='4. Папки выдачи, выноски и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
@@ -445,7 +445,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(btn_row, text='Сохранить настройки', command=self._save_sett, fg_color='#1f8b4c').pack(side='left', padx=(0, 10))
         ctk.CTkButton(btn_row, text='Проверить обновления сейчас', command=lambda: self.check_upd_async(manual=True), fg_color='#2980b9').pack(side='left')
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def refresh_projects(self):
         paths = self._paths()
         pdir = paths.get('projs')
@@ -546,7 +546,7 @@ class ProjectHubPro(ctk.CTk):
                     command=lambda f=p: self._select_proj(f)
                 ).pack(fill='x', pady=1)
 
-# FILE: ProjectHubPro_522.py
+# FILE: ProjectHubPro_523.py
     def _load_proj_files(self):
         self.zip_file_vars.clear()
         if self.selected_project:
@@ -636,3 +636,545 @@ class ProjectHubPro(ctk.CTk):
 
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Архив {zip_name} собран!\nВключено файлов: {len(picked)} (+ _Состав_передачи.txt)')
+
+# FILE: ProjectHubPro_523.py
+    def _add_pdfs_to_merge(self):
+        init_dir = self._get_proj_dir() if self.selected_project else self._paths().get('projs')
+        files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=(('PDF файлы', '*.pdf'),))
+        for f in files:
+            if f not in self.merge_pdf_paths:
+                self.merge_pdf_paths.append(f)
+        self._render_merge_list()
+
+    def _import_checked_pdfs_to_merge(self):
+        added = 0
+        for it in self.zip_file_vars:
+            if it.get('var').get() and it.get('name').lower().endswith('.pdf'):
+                fp = it.get('path')
+                if fp not in self.merge_pdf_paths:
+                    self.merge_pdf_paths.append(fp)
+                    added += 1
+        self._render_merge_list()
+        if added == 0:
+            messagebox.showinfo('Подсказка', 'Отметьте галочками нужные PDF-файлы в списке слева или нажмите «+ Добавить PDF».')
+
+    def _clear_merge_list(self):
+        self.merge_pdf_paths.clear()
+        self._render_merge_list()
+
+    def _move_merge_item(self, idx, delta):
+        new_idx = idx + delta
+        if 0 <= new_idx < len(self.merge_pdf_paths):
+            item = self.merge_pdf_paths.pop(idx)
+            self.merge_pdf_paths.insert(new_idx, item)
+            self._render_merge_list()
+
+    def _remove_merge_item(self, idx):
+        if 0 <= idx < len(self.merge_pdf_paths):
+            self.merge_pdf_paths.pop(idx)
+            self._render_merge_list()
+
+    def _render_merge_list(self):
+        for w in self.merge_scroll.winfo_children():
+            w.destroy()
+        for idx, fp in enumerate(self.merge_pdf_paths):
+            row = ctk.CTkFrame(self.merge_scroll)
+            row.pack(fill='x', pady=2)
+            ctk.CTkLabel(row, text=f'{idx + 1}. {os.path.basename(fp)}', anchor='w', width=215).pack(side='left', padx=4)
+            ctk.CTkButton(row, text='▲', width=26, height=24, fg_color='gray30', command=lambda i=idx: self._move_merge_item(i, -1)).pack(side='left', padx=1)
+            ctk.CTkButton(row, text='▼', width=26, height=24, fg_color='gray30', command=lambda i=idx: self._move_merge_item(i, 1)).pack(side='left', padx=1)
+            ctk.CTkButton(row, text='✖', width=26, height=24, fg_color='#922b21', command=lambda i=idx: self._remove_merge_item(i)).pack(side='left', padx=1)
+
+    def _merge_pdfs_now(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        if len(self.merge_pdf_paths) < 2:
+            messagebox.showwarning('Внимание', 'Добавьте минимум 2 PDF-файла для склейки в альбом!')
+            return
+        raw_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_album_name.get().strip())) or 'Альбом'
+        td = datetime.now().strftime('%Y-%m-%d')
+        pub_dir = os.path.join(self._get_proj_dir(), '04_[PDF]_Выдача_Заказчику', f'{td}_{raw_name}')
+        os.makedirs(pub_dir, exist_ok=True)
+        out_pdf = os.path.join(pub_dir, f'{td}_{raw_name}.pdf')
+
+        writer = PdfWriter()
+        total_pages = 0
+        for fp in self.merge_pdf_paths:
+            if os.path.exists(fp):
+                reader = PdfReader(fp)
+                for page in reader.pages:
+                    writer.add_page(page)
+                    total_pages += 1
+        with open(out_pdf, 'wb') as f_out:
+            writer.write(f_out)
+
+        self._load_proj_files()
+        os.startfile(pub_dir)
+        messagebox.showinfo('Готово', f'Альбом {td}_{raw_name}.pdf успешно склеен!\nИтого страниц: {total_pages}')
+
+# FILE: ProjectHubPro_523.py
+    def _on_soft_change(self):
+        self._reload_templates()
+
+    def _reload_templates(self):
+        st_dir = self._paths().get('starter')
+        ch = self.soft_var.get()
+        exts = {
+            '1': ('.rvt', '.rte'),
+            '2': ('.dwg',),
+            '3': ('.dwg',),
+            '4': ('.dwg',),
+            '6': ('.skp',),
+            '7': ('.dwg',)
+        }.get(ch, tuple())
+        self.tpl_map.clear()
+        items = list(('0 - Не создавать файл (оставить папку пустой)',))
+        if exts and os.path.exists(st_dir):
+            idx = 1
+            for f in sorted(os.listdir(st_dir)):
+                if f.lower().endswith(exts):
+                    label = f'{idx} - {f}'
+                    self.tpl_map[label] = os.path.join(st_dir, f)
+                    items.append(label)
+                    idx += 1
+        self.opt_tpl.configure(values=items)
+        self.opt_tpl.set(items.__getitem__(0))
+
+    def _extract_tpl_tags(self, tpl_path):
+        base_name = os.path.splitext(os.path.basename(tpl_path)).__getitem__(0)
+        res = ''
+        for t in SECTION_TAGS:
+            if re.search(re.escape(t), base_name, re.I) and not re.search(re.escape(t), res, re.I):
+                res += '_' + t
+        return res
+
+    def _create_new_obj(self):
+        raw = self.ent_new_obj.get().strip()
+        if not raw:
+            messagebox.showwarning('Внимание', 'Введите название объекта!')
+            return
+        clean = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', raw))
+        ym = datetime.now().strftime('%Y_%m')
+        full_name = clean if re.match(r'^20\d{2}_\d{2}_', clean) else f'{ym}_{clean}'
+        paths = self._paths()
+        dir_proj = os.path.join(paths.get('projs'), full_name)
+        dir_scan = os.path.join(paths.get('scan_root'), full_name)
+
+        for sub in ('01_Сырые_сканы', '02_Облака_ReCap', '03_Фото_и_Абрисы'):
+            os.makedirs(os.path.join(dir_scan, sub), exist_ok=True)
+
+        proj_subs = (
+            '00_Входящие_PDF_и_ТЗ',
+            os.path.join(f'01_[{self.revit_ver}]_Revit', 'Backup'),
+            os.path.join(f'02_[{self.cad_ver}]_AutoCAD', 'Xref'),
+            os.path.join(f'02_[{self.cad_ver}]_AutoCAD', 'Эскизы'),
+            '03_[DOC]_Офис_и_Расчеты',
+            '04_[PDF]_Выдача_Заказчику',
+            os.path.join('05_[ГЕО]_Выноски_и_Геодезия', '01_Подготовка_в_CAD'),
+            os.path.join('05_[ГЕО]_Выноски_и_Геодезия', '02_Файлы_для_приборов'),
+            os.path.join('05_[ГЕО]_Выноски_и_Геодезия', '03_Исполнительная')
+        )
+        for sub in proj_subs:
+            os.makedirs(os.path.join(dir_proj, sub), exist_ok=True)
+
+        if HAS_WIN32:
+            try:
+                lnk = os.path.join(dir_proj, '➔_Замеры_и_Облака_(Диск_D).lnk')
+                sh = win32com.client.Dispatch('WScript.Shell')
+                sc = sh.CreateShortCut(lnk)
+                sc.Targetpath = dir_scan
+                sc.save()
+            except Exception:
+                pass
+
+        self.selected_project = full_name
+        self.refresh_projects()
+        os.startfile(dir_proj)
+        messagebox.showinfo('Готово', f'Структура объекта {full_name} создана!')
+
+    def _next_folder_prefix(self, target_proj):
+        max_num = 0
+        if os.path.exists(target_proj):
+            for d in os.listdir(target_proj):
+                if os.path.isdir(os.path.join(target_proj, d)) and len(d) >= 2:
+                    pref = d.__getitem__(slice(0, 2))
+                    if pref.isdigit():
+                        num = int(pref)
+                        if num > max_num:
+                            max_num = num
+        nxt = max_num + 1
+        return f'0{nxt}' if nxt < 10 else str(nxt)
+
+    def _find_or_make_tag_dir(self, target_proj, tag, suffix, next_pref):
+        if os.path.exists(target_proj):
+            for d in sorted(os.listdir(target_proj)):
+                full_d = os.path.join(target_proj, d)
+                if os.path.isdir(full_d) and f'[{tag}]' in d:
+                    return full_d
+        new_d = os.path.join(target_proj, f'{next_pref}_[{tag}]_{suffix}')
+        os.makedirs(new_d, exist_ok=True)
+        return new_d
+
+    def _add_item_to_proj(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        raw_sub = self.ent_sub_name.get().strip()
+        if not raw_sub:
+            messagebox.showwarning('Внимание', 'Введите уникальное имя для нового файла/папки!')
+            return
+        sub_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', raw_sub))
+        target_proj = self._get_proj_dir()
+        next_pref = self._next_folder_prefix(target_proj)
+        ym = datetime.now().strftime('%Y_%m')
+        new_base = f'{ym}_{sub_name}'
+        ch = self.soft_var.get()
+        tpl_path = self.tpl_map.get(self.opt_tpl.get(), '')
+        tpl_tag = self._extract_tpl_tags(tpl_path) if tpl_path else ''
+        msg = ''
+
+        if ch == '1':
+            dest = os.path.join(target_proj, f'01_[{self.revit_ver}]_Revit')
+            os.makedirs(dest, exist_ok=True)
+            if tpl_path:
+                fn = f'{new_base}{tpl_tag}_{self.revit_ver}.rvt'
+                shutil.copy2(tpl_path, os.path.join(dest, fn))
+                msg = f'Создан файл: {fn}'
+        elif ch == '2':
+            dest = os.path.join(target_proj, f'02_[{self.cad_ver}]_AutoCAD')
+            os.makedirs(dest, exist_ok=True)
+            if tpl_path:
+                fn = f'{new_base}{tpl_tag}_{self.cad_ver}.dwg'
+                shutil.copy2(tpl_path, os.path.join(dest, fn))
+                msg = f'Создан файл: {fn}'
+        elif ch == '3':
+            dest = self._find_or_make_tag_dir(target_proj, 'AS', 'Advance_Steel', next_pref)
+            if tpl_path:
+                fn = f'{new_base}{tpl_tag}_AS.dwg'
+                shutil.copy2(tpl_path, os.path.join(dest, fn))
+                msg = f'Создан файл: {fn}'
+        elif ch == '4':
+            dest = self._find_or_make_tag_dir(target_proj, 'C3D', 'Civil_3D', next_pref)
+            if tpl_path:
+                fn = f'{new_base}{tpl_tag}_C3D.dwg'
+                shutil.copy2(tpl_path, os.path.join(dest, fn))
+                msg = f'Создан файл: {fn}'
+        elif ch == '5':
+            dest = self._find_or_make_tag_dir(target_proj, 'TEKLA', 'Tekla', next_pref)
+            tk_dir = os.path.join(dest, new_base)
+            os.makedirs(tk_dir, exist_ok=True)
+            msg = f'Создана папка под модель Tekla: {new_base}'
+        elif ch == '6':
+            dest = self._find_or_make_tag_dir(target_proj, 'SKP', 'SketchUp', next_pref)
+            if tpl_path:
+                fn = f'{new_base}{tpl_tag}.skp'
+                shutil.copy2(tpl_path, os.path.join(dest, fn))
+                msg = f'Создан файл: {fn}'
+        elif ch == '7':
+            dest = os.path.join(target_proj, '05_[ГЕО]_Выноски_и_Геодезия', '01_Подготовка_в_CAD')
+            os.makedirs(dest, exist_ok=True)
+            if tpl_path:
+                fn = f'{new_base}{tpl_tag}_ВЫНОС_{self.cad_ver}.dwg'
+                shutil.copy2(tpl_path, os.path.join(dest, fn))
+                msg = f'Создан файл выносок: {fn}'
+        elif ch == '8':
+            ctag = re.sub(r'[\\/:*?"<>|]', '', self.ent_custom_tag.get().strip()) or 'DOC'
+            folder_name = f'{next_pref}_[{ctag}]_{sub_name}'
+            os.makedirs(os.path.join(target_proj, folder_name), exist_ok=True)
+            msg = f'Создана новая папка: {folder_name}'
+
+        self._load_proj_files()
+        os.startfile(target_proj)
+        if msg:
+            messagebox.showinfo('Готово', msg)
+
+# FILE: ProjectHubPro_523.py
+    def _create_pub_dir(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        desc = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_pub.get().strip()))
+        if not desc:
+            messagebox.showwarning('Внимание', 'Введите описание выдачи (например: КЖ_Альбом)!')
+            return
+        td = datetime.now().strftime('%Y-%m-%d')
+        tpub = os.path.join(self._get_proj_dir(), '04_[PDF]_Выдача_Заказчику', f'{td}_{desc}')
+        os.makedirs(tpub, exist_ok=True)
+        os.startfile(tpub)
+
+    def _create_surv_dir(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        desc = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_surv.get().strip()))
+        if not desc:
+            messagebox.showwarning('Внимание', 'Введите описание выноски (например: Анкеры_Ось_А)!')
+            return
+        td = datetime.now().strftime('%Y-%m-%d')
+        tsurv = os.path.join(self._get_proj_dir(), '05_[ГЕО]_Выноски_и_Геодезия', '02_Файлы_для_приборов', f'{td}_{desc}')
+        os.makedirs(tsurv, exist_ok=True)
+        os.startfile(tsurv)
+
+    def _sort_backups_all(self):
+        pdir = self._paths().get('projs')
+        moved = 0
+        locked = 0
+        if os.path.exists(pdir):
+            for root, dirs, files in os.walk(pdir):
+                parts_low = list(part.lower() for part in root.split(os.sep))
+                if 'backup' in parts_low:
+                    continue
+                for f in files:
+                    fl = f.lower()
+                    if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith('.bak') or fl.endswith('.skb'):
+                        bdir = os.path.join(root, 'Backup')
+                        os.makedirs(bdir, exist_ok=True)
+                        src = os.path.join(root, f)
+                        dst = os.path.join(bdir, f)
+                        try:
+                            if os.path.exists(dst):
+                                os.remove(dst)
+                            shutil.move(src, dst)
+                            moved += 1
+                        except Exception:
+                            locked += 1
+        self._load_proj_files()
+        msg = f'Рабочие папки очищены!\nПеренесено копий в Backup: {moved}'
+        if locked > 0:
+            msg += f'\nПропущено (заняты открытыми программами): {locked}'
+        messagebox.showinfo('Готово', msg)
+
+    def _purge_trash_in_dir(self, cpath):
+        deleted = 0
+        for root, dirs, files in os.walk(cpath):
+            for f in files:
+                fl = f.lower()
+                if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith(TRASH_EXTS):
+                    try:
+                        os.remove(os.path.join(root, f))
+                        deleted += 1
+                    except Exception:
+                        pass
+        return deleted
+
+    def _clean_selected_proj(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        deleted = self._purge_trash_in_dir(self._get_proj_dir())
+        self._load_proj_files()
+        messagebox.showinfo('Готово', f'Мусор в проекте {self.selected_project} удален!\nУдалено файлов: {deleted}')
+
+    def scan_pdfs_async(self):
+        threading.Thread(target=self._scan_work, daemon=True).start()
+
+    def _scan_work(self):
+        inc = self._paths().get('inc')
+        stop = {w.strip().upper() for w in self.cfg.get('stop_words', '').split(',') if w.strip()}
+        files = list(f for f in os.listdir(inc) if f.lower().endswith('.pdf') and not re.match(r'^20\d{2}-\d{2}_', f)) if os.path.exists(inc) else list()
+        res = list()
+        for fn in files:
+            fp = os.path.join(inc, fn)
+            ym = datetime.fromtimestamp(os.path.getctime(fp)).strftime('%Y-%m')
+            txt = ''
+            try:
+                rd = PdfReader(fp)
+                if len(rd.pages) > 0:
+                    first_p = next(iter(rd.pages))
+                    txt = (first_p.extract_text() or '').replace('\n', ' ')
+            except Exception:
+                pass
+            base = os.path.splitext(fn).__getitem__(0)
+            blob = f'{base} {txt}'
+            bproj = '09_Неопределенный_проект (Карантин)'
+            bsc = 0
+            for k, v in self.cfg.get('aliases', {}).items():
+                if k and re.search(re.escape(k), blob, re.I) and v in self.active_projects:
+                    bproj = v
+                    bsc = 999
+                    break
+            if bsc < 999:
+                for pr in self.active_projects:
+                    sc = sum(1 for w in re.split(r'[\s_\-\.]+', pr) if len(w) >= 4 and not w.isdigit() and w.upper() not in stop and re.search(re.escape(w.__getitem__(slice(0, 6))), blob, re.I))
+                    if sc > bsc:
+                        bsc = sc
+                        bproj = pr
+            sec = 'ПДФ'
+            if re.search(r'(^|[\s_\-\.])АР([\s_\-\.\d]|$)|архитектур|фасад', blob, re.I):
+                sec = 'АР'
+            elif re.search(r'(^|[\s_\-\.])КР([\s_\-\.\d]|$)|конструктив|кровл|панел', blob, re.I):
+                sec = 'КР'
+            elif re.search(r'(^|[\s_\-\.])КЖ([\s_\-\.\d]|$)|фундамент|плита|армир', blob, re.I):
+                sec = 'КЖ'
+            desc = re.sub(r'\s+', '_', re.sub(r'\s*\(\d+\)', '', base)).strip('_')
+            res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
+        self.after(0, lambda: self._render_pdfs(res))
+
+# FILE: ProjectHubPro_523.py
+    def _render_pdfs(self, res):
+        for w in self.pdf_scroll.winfo_children():
+            w.destroy()
+        self.pdf_items.clear()
+        opts = list(('09_Неопределенный_проект (Карантин)',)) + self.active_projects
+        for it in res:
+            r = ctk.CTkFrame(self.pdf_scroll)
+            r.pack(fill='x', pady=3)
+            v = tk.BooleanVar(value=True)
+            ctk.CTkCheckBox(r, text='', variable=v, width=24).pack(side='left', padx=6)
+            ctk.CTkLabel(r, text=it.get('fn'), width=220, anchor='w').pack(side='left', padx=4)
+            pm = ctk.CTkOptionMenu(r, values=opts, width=240)
+            pm.set(it.get('proj'))
+            pm.pack(side='left', padx=4)
+            se = ctk.CTkEntry(r, width=55)
+            se.insert(0, it.get('sec'))
+            se.pack(side='left', padx=4)
+            de = ctk.CTkEntry(r, width=200)
+            de.insert(0, it.get('desc'))
+            de.pack(side='left', fill='x', expand=True, padx=4)
+            item_dict = dict()
+            item_dict['sel'] = v
+            item_dict['d'] = it
+            item_dict['pm'] = pm
+            item_dict['se'] = se
+            item_dict['de'] = de
+            self.pdf_items.append(item_dict)
+        self.status.configure(text=f'Файлов: {len(res)}')
+
+    def _run_pdfs(self):
+        paths = self._paths()
+        pdir = paths.get('projs')
+        qdir = paths.get('quar')
+        log = paths.get('log')
+        cnt = 0
+        for x in self.pdf_items:
+            if not x.get('sel').get():
+                continue
+            d = x.get('d')
+            pc = x.get('pm').get()
+            tdir = qdir if pc.startswith('09_Неопределенный') else os.path.join(pdir, pc, self.cfg.get('target_pdf_subfolder', '00_Входящие_PDF_и_ТЗ'))
+            os.makedirs(tdir, exist_ok=True)
+            obj = 'Неопределен' if pc.startswith('09_Неопределенный') else re.sub(r'^20\d{2}[_\-\s]*\d{2}[_\-\s]*', '', pc).replace(' ', '-')
+            nn = re.sub(r'[\\/:*?"<>|]', '-', f"{d.get('ym')}_{obj}_{x.get('se').get()}_{x.get('de').get()}.pdf")
+            shutil.move(d.get('fp'), os.path.join(tdir, nn))
+            with open(log, 'a', encoding='utf-8') as lf:
+                lf.write(f"{datetime.now()} | {d.get('fn')} -> {nn}\n")
+            cnt += 1
+        self.scan_pdfs_async()
+        self._load_proj_files()
+        messagebox.showinfo('Готово', f'Разложено: {cnt}')
+
+    def _save_sett(self):
+        self.cfg['root_dir'] = self.ent_root.get().strip()
+        self.cfg['local_drive'] = self.ent_ldrive.get().strip() or 'D:'
+        self.cfg['update_url'] = self.ent_url.get().strip() or GITHUB_API_URL
+        al = {}
+        for l in self.txt_al.get('1.0', 'end').splitlines():
+            if '=' in l:
+                p = l.split('=', 1)
+                al[p.__getitem__(0).strip()] = p.__getitem__(1).strip()
+        self.cfg['aliases'] = al
+        save_cfg(self.cfg)
+        self._ensure_base_dirs()
+        self.refresh_projects()
+        messagebox.showinfo('Сохранено', 'Настройки применены!')
+
+    def _toggle_auto(self):
+        self.cfg['autopilot'] = self.auto_var.get()
+        save_cfg(self.cfg)
+        if self.auto_var.get():
+            threading.Thread(target=self._auto_loop, daemon=True).start()
+
+    def _auto_loop(self):
+        while self.auto_var.get():
+            time.sleep(6)
+            self.after(0, self.scan_pdfs_async)
+
+    def _on_close(self):
+        if self.auto_var.get() and HAS_TRAY:
+            self.withdraw()
+            if not self.tray:
+                img = Image.new('RGB', (64, 64), (31, 139, 76))
+                menu = pystray.Menu(
+                    pystray.MenuItem('Открыть', lambda: self.after(0, self.deiconify), default=True),
+                    pystray.MenuItem('Выход', lambda: os._exit(0))
+                )
+                self.tray = pystray.Icon('PH', img, 'ProjectHub', menu)
+                threading.Thread(target=self.tray.run, daemon=True).start()
+        else:
+            self.destroy()
+
+    def check_upd_async(self, manual=False):
+        threading.Thread(target=lambda: self._chk_upd(manual), daemon=True).start()
+
+    def _chk_upd(self, manual=False):
+        u = self.cfg.get('update_url', GITHUB_API_URL).strip()
+        if not u.startswith('http'):
+            u = GITHUB_API_URL
+        try:
+            ctx = ssl.create_default_context()
+            req = urllib.request.Request(u, headers={'User-Agent': 'ProjectHubPro-Updater'})
+            raw_data = urllib.request.urlopen(req, timeout=10, context=ctx).read().decode('utf-8-sig')
+            inf = json.loads(raw_data)
+            tag = str(inf.get('tag_name') or inf.get('version') or '').lstrip('vV')
+            exe_link = inf.get('exe_url')
+            if not exe_link and isinstance(inf.get('assets'), list):
+                for asset in inf.get('assets'):
+                    if str(asset.get('name', '')).lower().endswith('.exe'):
+                        exe_link = asset.get('browser_download_url')
+                        break
+            if tag and parse_ver(tag) > parse_ver(APP_VERSION) and exe_link:
+                self.remote_exe = exe_link
+                self.after(0, lambda v=tag: (self.btn_upd.configure(text=f'Обновить v{v}'), self.btn_upd.pack(side='right', padx=10)))
+                if manual:
+                    self.after(0, lambda v=tag: messagebox.showinfo('Обновление', f'Доступна новая версия v{v}!\nНажмите оранжевую кнопку «Обновить v{v}» вверху окна.'))
+            elif manual:
+                self.after(0, lambda: messagebox.showinfo('Обновление', f'У вас установлена актуальная версия v{APP_VERSION}.'))
+        except Exception as e:
+            if manual:
+                self.after(0, lambda err=str(e): messagebox.showerror('Ошибка проверки', f'Не удалось проверить обновления:\n{err}'))
+
+    def _do_upd_async(self):
+        if not self.remote_exe:
+            return
+        if not getattr(sys, 'frozen', False):
+            messagebox.showinfo('Инфо', 'Автообновление работает только в скомпилированном .exe файле.')
+            return
+        self.btn_upd.configure(text='Скачивание...', state='disabled')
+        threading.Thread(target=self._do_upd_worker, daemon=True).start()
+
+    def _do_upd_worker(self):
+        try:
+            ne = sys.executable + '.new'
+            ctx = ssl.create_default_context()
+            req = urllib.request.Request(self.remote_exe, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=45, context=ctx) as resp, open(ne, 'wb') as out_f:
+                shutil.copyfileobj(resp, out_f)
+            if not os.path.exists(ne) or os.path.getsize(ne) < 5 * 1024 * 1024:
+                if os.path.exists(ne):
+                    os.remove(ne)
+                self.after(0, lambda: (
+                    self.btn_upd.configure(text='Ошибка загрузки', state='normal'),
+                    messagebox.showerror('Ошибка обновления', 'Файл обновления скачался не полностью. Попробуйте позже.')
+                ))
+                return
+            ub = os.path.join(APP_DATA, 'u.bat')
+            with open(ub, 'w', encoding='cp866', errors='ignore') as f:
+                f.write(f'@echo off\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\n')
+            messagebox.showinfo('Обновление установлено', 'Новая версия успешно скачана и установлена!\nСейчас окно закроется — просто откройте программу заново с ярлыка на Рабочем столе.')
+            subprocess.Popen(ub, shell=True)
+            os._exit(0)
+        except Exception as e:
+            self.after(0, lambda err=str(e): (
+                self.btn_upd.configure(text='Обновить', state='normal'),
+                messagebox.showerror('Ошибка обновления', f'Не удалось скачать обновление:\n{err}')
+            ))
+
+
+if __name__ == '__main__':
+    try:
+        ProjectHubPro().mainloop()
+    except Exception:
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror('Ошибка запуска ProjectHub Pro', traceback.format_exc())
