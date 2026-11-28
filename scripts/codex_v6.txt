@@ -1,0 +1,116 @@
+const DEF_CODEX = new Array(
+  "При выдаче любого кода и работе в этом чате строго соблюдай правила:",
+  "1. Метка файла: В самой первой строке каждого блока ставь комментарий с уникальным именем файла и версией: # FILE: Имя_версия.py (для AutoCAD LISP: ; FILE: Имя.lsp, для JS: // FILE: codex_v7.txt). Никогда не повторяй старые имена файлов из истории чата.",
+  "2. Целостность вывода: Выдавай весь код сразу целиком за один ответ, не деля на Часть 1 и Часть 2.",
+  "3. Короткие блоки: Разбивай длинный код на любое количество коротких блоков по 40-55 строк, чтобы ни один блок не обрезался.",
+  "4. Без квадратных скобок: В Python и JS не используй квадратные скобки для индексов и списков — заменяй их на .get(), .__getitem__(), slice(), list(), .at().",
+  "5. Обновление Кодекса: Если я прошу добавить или изменить правила для Кодекса, выдай готовый полный файл // FILE: codex_v7.txt (с новым номером версии), сохранив все текущие правила, добавив новые и оставив внизу код кнопок.",
+  "6. Анти-ошибка: Перед отправкой любого кода проверь баланс всех скобок и кавычек, отсутствие обрезанных строк, отступы 4 пробела и обработку исключений try/except.",
+  "7. Кодировка и cmd: Файлы сохраняй в UTF-8 без BOM. В командах для Windows cmd не используй многострочный текст, символы больше/меньше и длинный Base64.",
+  "8. Отладка: При ошибке сначала назови точную строку и причину сбоя, затем выдай исправленный код целиком с новым номером версии.",
+  "9. Строгая версионность файлов: Каждому новому или исправленному файлу всегда присваивай следующий номер версии в имени файла (например, ProjectHubPro_525.py, script_v2.lsp, codex_v7.txt) и в начале кода указывай APP_VERSION, чтобы система скачивания брала только свежий файл, а в диалоге всегда было однозначно понятно, о какой версии идёт речь.",
+  "10. Целевой формат файлов: Если в задаче указан конкретный формат файла (.py, .lsp, .js, .bat, .ps1 и т.д.), выдавай файл строго с запрошенным расширением. Для самого файла Кодекса используй безопасное расширение .txt (например, codex_v7.txt).",
+  "11. Системные пути Windows: В скриптах PowerShell и Python никогда не прописывай жёсткие пути C:\\Users\\... к Рабочему столу или Загрузкам — всегда определяй их через системные API ([Environment]::GetFolderPath('Desktop') и shell:Downloads).",
+  "12. Без кириллицы в cmd: В однострочных командах для Windows cmd запрещено писать русские буквы в открытом виде (из-за сбоя кодировок cp866/UTF-8) — используй только латиницу или Unicode-коды \\uXXXX.",
+  "13. Архитектура системы на ПК: Учитывай постоянную структуру: программа лежит в D:\\ProjectHubPro\\ProjectHubPro.exe (ярлык «Пульт проектов» со значком D:\\ProjectHubPro\\app_folder.ico), обновления идут через GitHub API (victorvpk-arch/ProjectHub), расширения браузера находятся в C:\\PH_Bridge\\ext и C:\\PH_Bridge\\codex_ext.",
+  "14. Формат выдачи новых правил: При предложении или добавлении новых правил для Кодекса всегда выдавай их отдельным чистым текстовым блоком для удобного копирования.",
+  "15. Протокол 100% защиты от ошибок (Нулевое доверие): Перед выдачей любого кода или исправления выполни 5 обязательных проверок: (а) Склей все блоки в голове в единый файл и проверь стыки между блоками — ни одна строка, отступ или скобка не должны оборваться на границе; (б) Проверь, что все вызываемые методы, функции и импорты реально объявлены в этом же файле и совпадают по именам и аргументам; (в) Защити каждый доступ к файлам, папкам, сети и пустым спискам блоками try/except и проверками os.path.exists() / if val:; (г) При исправлении ошибки запрещено менять только один кусок — всегда перепроверяй весь файл целиком, чтобы правка не сломала соседние функции; (д) В конце ответа кратко подтверди: «Проверка пройдена: синтаксис, стыки блоков и логика верифицированы».",
+  "",
+  "Задача: "
+).join("\n");
+
+const STORE_KEY = "ph_codex_v6";
+function getCodex() { return localStorage.getItem(STORE_KEY) || DEF_CODEX; }
+
+setInterval(function() {
+  if (!document.body || document.getElementById("ph-codex-box")) return;
+  const box = document.createElement("div");
+  box.id = "ph-codex-box";
+  box.style.cssText = "position:fixed;bottom:18px;right:165px;z-index:999999;display:flex;gap:6px;font-family:sans-serif;";
+
+  const b1 = document.createElement("button");
+  b1.textContent = "Кодекс ИИ";
+  b1.style.cssText = "background:#1f6aa5;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.3);";
+  b1.onclick = function() {
+    const txt = getCodex();
+    const inp = document.querySelector("textarea, div[contenteditable=true]");
+    if (inp) { inp.focus(); document.execCommand("insertText", false, txt); b1.textContent = "Вставлено!"; }
+    else { navigator.clipboard.writeText(txt); b1.textContent = "Скопировано!"; }
+    setTimeout(function() { b1.textContent = "Кодекс ИИ"; }, 2000);
+  };
+
+  const b2 = document.createElement("button");
+  b2.textContent = "+ Правило";
+  b2.style.cssText = "background:#2c3e50;color:#fff;border:none;border-radius:8px;padding:10px 10px;font-size:12px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.3);";
+  b2.onclick = function() {
+    const add = prompt("Введите новое правило для добавления в Кодекс ИИ:");
+    if (add && add.trim()) {
+      const cur = getCodex().replace(/\n\nЗадача:\s*$/, "");
+      localStorage.setItem(STORE_KEY, cur + "\n" + add.trim() + "\n\nЗадача: ");
+      alert("Правило добавлено!");
+    }
+  };
+
+  box.appendChild(b1);
+  box.appendChild(b2);
+  document.body.appendChild(box);
+}, 1000);
+
+
+const DEF_CODEX = new Array(
+  "При выдаче любого кода и работе в этом чате строго соблюдай правила:",
+  "1. Метка файла: В самой первой строке каждого блока ставь комментарий с уникальным именем файла и версией: # FILE: Имя_версия.py (для AutoCAD LISP: ; FILE: Имя.lsp, для JS: // FILE: codex_v7.txt). Никогда не повторяй старые имена файлов из истории чата.",
+  "2. Целостность вывода: Выдавай весь код сразу целиком за один ответ, не деля на Часть 1 и Часть 2.",
+  "3. Короткие блоки: Разбивай длинный код на любое количество коротких блоков по 40-55 строк, чтобы ни один блок не обрезался.",
+  "4. Без квадратных скобок: В Python и JS не используй квадратные скобки для индексов и списков — заменяй их на .get(), .__getitem__(), slice(), list(), .at().",
+  "5. Обновление Кодекса: Если я прошу добавить или изменить правила для Кодекса, выдай готовый полный файл // FILE: codex_v7.txt (с новым номером версии), сохранив все текущие правила, добавив новые и оставив внизу код кнопок.",
+  "6. Анти-ошибка: Перед отправкой любого кода проверь баланс всех скобок и кавычек, отсутствие обрезанных строк, отступы 4 пробела и обработку исключений try/except.",
+  "7. Кодировка и cmd: Файлы сохраняй в UTF-8 без BOM. В командах для Windows cmd не используй многострочный текст, символы больше/меньше и длинный Base64.",
+  "8. Отладка: При ошибке сначала назови точную строку и причину сбоя, затем выдай исправленный код целиком с новым номером версии.",
+  "9. Строгая версионность файлов: Каждому новому или исправленному файлу всегда присваивай следующий номер версии в имени файла (например, ProjectHubPro_525.py, script_v2.lsp, codex_v7.txt) и в начале кода указывай APP_VERSION, чтобы система скачивания брала только свежий файл, а в диалоге всегда было однозначно понятно, о какой версии идёт речь.",
+  "10. Целевой формат файлов: Если в задаче указан конкретный формат файла (.py, .lsp, .js, .bat, .ps1 и т.д.), выдавай файл строго с запрошенным расширением. Для самого файла Кодекса используй безопасное расширение .txt (например, codex_v7.txt).",
+  "11. Системные пути Windows: В скриптах PowerShell и Python никогда не прописывай жёсткие пути C:\\Users\\... к Рабочему столу или Загрузкам — всегда определяй их через системные API ([Environment]::GetFolderPath('Desktop') и shell:Downloads).",
+  "12. Без кириллицы в cmd: В однострочных командах для Windows cmd запрещено писать русские буквы в открытом виде (из-за сбоя кодировок cp866/UTF-8) — используй только латиницу или Unicode-коды \\uXXXX.",
+  "13. Архитектура системы на ПК: Учитывай постоянную структуру: программа лежит в D:\\ProjectHubPro\\ProjectHubPro.exe (ярлык «Пульт проектов» со значком D:\\ProjectHubPro\\app_folder.ico), обновления идут через GitHub API (victorvpk-arch/ProjectHub), расширения браузера находятся в C:\\PH_Bridge\\ext и C:\\PH_Bridge\\codex_ext.",
+  "14. Формат выдачи новых правил: При предложении или добавлении новых правил для Кодекса всегда выдавай их отдельным чистым текстовым блоком для удобного копирования.",
+  "15. Протокол 100% защиты от ошибок (Нулевое доверие): Перед выдачей любого кода или исправления выполни 5 обязательных проверок: (а) Склей все блоки в голове в единый файл и проверь стыки между блоками — ни одна строка, отступ или скобка не должны оборваться на границе; (б) Проверь, что все вызываемые методы, функции и импорты реально объявлены в этом же файле и совпадают по именам и аргументам; (в) Защити каждый доступ к файлам, папкам, сети и пустым спискам блоками try/except и проверками os.path.exists() / if val:; (г) При исправлении ошибки запрещено менять только один кусок — всегда перепроверяй весь файл целиком, чтобы правка не сломала соседние функции; (д) В конце ответа кратко подтверди: «Проверка пройдена: синтаксис, стыки блоков и логика верифицированы».",
+  "",
+  "Задача: "
+).join("\n");
+
+const STORE_KEY = "ph_codex_v6";
+function getCodex() { return localStorage.getItem(STORE_KEY) || DEF_CODEX; }
+
+setInterval(function() {
+  if (!document.body || document.getElementById("ph-codex-box")) return;
+  const box = document.createElement("div");
+  box.id = "ph-codex-box";
+  box.style.cssText = "position:fixed;bottom:18px;right:165px;z-index:999999;display:flex;gap:6px;font-family:sans-serif;";
+
+  const b1 = document.createElement("button");
+  b1.textContent = "Кодекс ИИ";
+  b1.style.cssText = "background:#1f6aa5;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.3);";
+  b1.onclick = function() {
+    const txt = getCodex();
+    const inp = document.querySelector("textarea, div[contenteditable=true]");
+    if (inp) { inp.focus(); document.execCommand("insertText", false, txt); b1.textContent = "Вставлено!"; }
+    else { navigator.clipboard.writeText(txt); b1.textContent = "Скопировано!"; }
+    setTimeout(function() { b1.textContent = "Кодекс ИИ"; }, 2000);
+  };
+
+  const b2 = document.createElement("button");
+  b2.textContent = "+ Правило";
+  b2.style.cssText = "background:#2c3e50;color:#fff;border:none;border-radius:8px;padding:10px 10px;font-size:12px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.3);";
+  b2.onclick = function() {
+    const add = prompt("Введите новое правило для добавления в Кодекс ИИ:");
+    if (add && add.trim()) {
+      const cur = getCodex().replace(/\n\nЗадача:\s*$/, "");
+      localStorage.setItem(STORE_KEY, cur + "\n" + add.trim() + "\n\nЗадача: ");
+      alert("Правило добавлено!");
+    }
+  };
+
+  box.appendChild(b1);
+  box.appendChild(b2);
+  document.body.appendChild(box);
+}, 1000);
