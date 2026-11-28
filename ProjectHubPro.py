@@ -1,4 +1,1 @@
-
-<FollowUp>
-Напишите, когда замените файл на GitHub и загорится зелёная галочка во вкладке **Действия**.
-</FollowUp>
+powershell -NoProfile -Command "Set-Content -Path 'C:\PH_Bridge\ext\content.js' -Encoding UTF8 -Value 'const b=document.createElement(`div`);b.style.cssText=`position:fixed;bottom:18px;right:18px;z-index:999999;background:#1e1e1e;padding:10px;border-radius:10px;`;b.innerHTML=`<button id=bs style=background:#2980b9;color:#fff;border:none;padding:10px;border-radius:6px;cursor:pointer>Скачать ProjectHubPro.py</button>`;document.body.appendChild(b);document.getElementById(`bs`).onclick=()=>{const ls=document.querySelectorAll(`pre code`);let c=``;for(let i=ls.length-1;i>=0;i--)if(ls[i].innerText.length>500){c=ls[i].innerText;break;}if(!c)return alert(`Нет кода`);const a=document.createElement(`a`);a.href=URL.createObjectURL(new Blob([c]));a.download=`ProjectHubPro.py`;a.click();};'"
