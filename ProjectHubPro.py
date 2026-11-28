@@ -1,4 +1,4 @@
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
 import os
 import re
 import sys
@@ -30,13 +30,13 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '5.2.0'
+APP_VERSION = '5.2.1'
 GITHUB_API_URL = 'https://github.com'
 SECTION_TAGS = ('АР', 'КР', 'КЖ', 'КМД', 'КМ', 'ОВ', 'ВК', 'ОБМ', 'ГП', 'ТХ', 'ЭОМ', 'СС', 'ВЫНОС')
 TRASH_EXTS = ('.bak', '.sv$', '.ac$', '.skb', '.dwl', '.dwl2')
 ARCHIVE_PREFIX = '[АРХИВ] '
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
 def detect_yandex():
     user_home = os.path.expanduser('~')
     for folder in ('Яндекс.Диск', 'Yandex.Disk', 'YandexDisk'):
@@ -62,7 +62,7 @@ def detect_autodesk_versions():
                 cad_ver = 'CAD' + d.__getitem__(slice(-2, None))
     return revit_ver, cad_ver
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
 APP_DATA = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'ProjectHubPro')
 os.makedirs(APP_DATA, exist_ok=True)
 CFG_FILE = os.path.join(APP_DATA, 'config.json')
@@ -119,7 +119,7 @@ def parse_ver(v_str):
     nums = re.findall(r'\d+', str(v_str))
     return tuple(int(n) for n in nums)
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -154,7 +154,7 @@ class ProjectHubPro(ctk.CTk):
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _bind_clipboard_fix(self):
         def _keypress(event):
             if (event.state & 0x4) != 0:
@@ -220,7 +220,7 @@ class ProjectHubPro(ctk.CTk):
             except Exception:
                 pass
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _build_ui(self):
         top = ctk.CTkFrame(self, height=52, corner_radius=0)
         top.pack(fill='x')
@@ -271,7 +271,7 @@ class ProjectHubPro(ctk.CTk):
         self._build_tab_pdf(t5)
         self._build_tab_sett(t6)
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _build_tab_new(self, tab):
         ym = datetime.now().strftime('%Y_%m')
         ctk.CTkLabel(tab, text=f'1. Создание НОВОГО ОБЪЕКТА (Авто-префикс: {ym}_)', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(14, 6))
@@ -329,7 +329,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(tab, text='Добавить в выбранный проект', command=self._add_item_to_proj, fg_color='#1f8b4c', height=40, width=320).pack(anchor='w', padx=16, pady=12)
         self._reload_templates()
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _build_tab_pub_zip(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         split = ctk.CTkFrame(tab, fg_color='transparent')
@@ -376,7 +376,7 @@ class ProjectHubPro(ctk.CTk):
         self.ent_album_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
         ctk.CTkButton(m_act, text='Склеить PDF', command=self._merge_pdfs_now, fg_color='#d35400', width=115).pack(side='left')
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _build_tab_ops(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         ctk.CTkLabel(tab, text='4. Папки выдачи, выноски и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
@@ -445,7 +445,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(btn_row, text='Сохранить настройки', command=self._save_sett, fg_color='#1f8b4c').pack(side='left', padx=(0, 10))
         ctk.CTkButton(btn_row, text='Проверить обновления сейчас', command=lambda: self.check_upd_async(manual=True), fg_color='#2980b9').pack(side='left')
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def refresh_projects(self):
         paths = self._paths()
         pdir = paths.get('projs')
@@ -546,7 +546,7 @@ class ProjectHubPro(ctk.CTk):
                     command=lambda f=p: self._select_proj(f)
                 ).pack(fill='x', pady=1)
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _load_proj_files(self):
         self.zip_file_vars.clear()
         if self.selected_project:
@@ -637,7 +637,7 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Архив {zip_name} собран!\nВключено файлов: {len(picked)} (+ _Состав_передачи.txt)')
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _add_pdfs_to_merge(self):
         init_dir = self._get_proj_dir() if self.selected_project else self._paths().get('projs')
         files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=(('PDF файлы', '*.pdf'),))
@@ -713,7 +713,7 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Альбом {td}_{raw_name}.pdf успешно склеен!\nИтого страниц: {total_pages}')
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _on_soft_change(self):
         self._reload_templates()
 
@@ -889,7 +889,7 @@ class ProjectHubPro(ctk.CTk):
         if msg:
             messagebox.showinfo('Готово', msg)
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _create_pub_dir(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -1011,7 +1011,7 @@ class ProjectHubPro(ctk.CTk):
             res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
         self.after(0, lambda: self._render_pdfs(res))
 
-# FILE: ProjectHubPro_520.py
+# FILE: ProjectHubPro_521.py
     def _render_pdfs(self, res):
         for w in self.pdf_scroll.winfo_children():
             w.destroy()
@@ -1160,7 +1160,7 @@ class ProjectHubPro(ctk.CTk):
                 return
             ub = os.path.join(APP_DATA, 'u.bat')
             with open(ub, 'w', encoding='cp866', errors='ignore') as f:
-                f.write(f'@echo off\nset _MEIPASS2=\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\nstart "" "{sys.executable}"\n')
+                f.write(f'@echo off\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\nexplorer.exe "{sys.executable}"\n')
             subprocess.Popen(ub, shell=True)
             os._exit(0)
         except Exception as e:
