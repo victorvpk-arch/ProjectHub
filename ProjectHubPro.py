@@ -5,12 +5,13 @@ import sys
 import json
 import time
 import shutil
+import traceback
 import urllib.request
 import threading
 import subprocess
 from datetime import datetime
 import tkinter as tk
-from tkinter import messagebox, filedialog
+from tkinter import messagebox
 import customtkinter as ctk
 from pypdf import PdfReader
 
@@ -27,7 +28,7 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '4.1.0'
+APP_VERSION = '4.1.1'
 
 
 def detect_yandex():
@@ -102,6 +103,8 @@ class ProjectHubPro(ctk.CTk):
         self.remote_exe = None
         self.tray = None
         self.auto_var = tk.BooleanVar(value=self.cfg.get('autopilot', False))
+
+        self._bind_clipboard_fix()
         self._ensure_dirs()
         self._build_ui()
         self.refresh_projects()
@@ -110,6 +113,24 @@ class ProjectHubPro(ctk.CTk):
         self.protocol('WM_DELETE_WINDOW', self._on_close)
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
+
+    def _bind_clipboard_fix(self):
+        def _keypress(event):
+            if (event.state & 0x4) != 0:
+                if event.keycode == 86:
+                    event.widget.event_generate('<<Paste>>')
+                    return 'break'
+                elif event.keycode == 67:
+                    event.widget.event_generate('<<Copy>>')
+                    return 'break'
+                elif event.keycode == 88:
+                    event.widget.event_generate('<<Cut>>')
+                    return 'break'
+                elif event.keycode == 65:
+                    if hasattr(event.widget, 'select_range'):
+                        event.widget.select_range(0, 'end')
+                    return 'break'
+        self.bind_all('<KeyPress>', _keypress)
 
     def _paths(self):
         r = self.cfg.get('root_dir', '')
@@ -122,9 +143,9 @@ class ProjectHubPro(ctk.CTk):
 
     def _ensure_dirs(self):
         paths = self._paths()
-        for d in (paths[2], paths[3], paths[4], paths[6]):
+        for idx in (2, 3, 4, 6):
             try:
-                os.makedirs(d, exist_ok=True)
+                os.makedirs(paths[idx], exist_ok=True)
             except Exception:
                 pass
 
