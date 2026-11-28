@@ -14,12 +14,12 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install customtkinter pypdf pywin32 pystray pillow pyinstaller
-      - run: pyinstaller --noconfirm --onefile --windowed --name "ProjectHubPro" ProjectHubPro.py
+      - run: pyinstaller --noconfirm --onefile --windowed --collect-all customtkinter --name "ProjectHubPro" ProjectHubPro.py
       - shell: pwsh
         run: |
-          $v = "4.1.0"
+          $v = "4.1.3"
           $c = Get-Content "ProjectHubPro.py" -Raw
-          if ($c -match "APP_VERSION\s*=\s*'([^']+)'") { $v = $Matches[1] }
+          if ($c -match "APP_VERSION\s*=\s*'([^']+)'") { $v = $Matches }
           $url = "https://github.com"
           "{`"version`": `"$v`", `"exe_url`": `"$url`"}" | Out-File -FilePath "version.json" -Encoding ascii
           echo "TAG=v$v" >> $env:GITHUB_ENV
