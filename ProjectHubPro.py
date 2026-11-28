@@ -1,7 +1,8 @@
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
 import os
 import re
 import sys
+import ssl
 import json
 import time
 import shutil
@@ -29,11 +30,12 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '5.1.4'
+APP_VERSION = '5.1.5'
+GITHUB_API_URL = 'https://github.com'
 SECTION_TAGS = ('АР', 'КР', 'КЖ', 'КМД', 'КМ', 'ОВ', 'ВК', 'ОБМ', 'ГП', 'ТХ', 'ЭОМ', 'СС', 'ВЫНОС')
 TRASH_EXTS = ('.bak', '.sv$', '.ac$', '.skb', '.dwl', '.dwl2')
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
 def detect_yandex():
     user_home = os.path.expanduser('~')
     for folder in ('Яндекс.Диск', 'Yandex.Disk', 'YandexDisk'):
@@ -59,7 +61,7 @@ def detect_autodesk_versions():
                 cad_ver = 'CAD' + d.__getitem__(slice(-2, None))
     return revit_ver, cad_ver
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
 APP_DATA = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'ProjectHubPro')
 os.makedirs(APP_DATA, exist_ok=True)
 CFG_FILE = os.path.join(APP_DATA, 'config.json')
@@ -75,7 +77,7 @@ DEF_CFG = {
     'target_pdf_subfolder': '00_Входящие_PDF_и_ТЗ',
     'theme': 'Dark',
     'autopilot': False,
-    'update_url': 'https://github.com',
+    'update_url': GITHUB_API_URL,
     'stop_words': 'СХПК, СОВХОЗ, ООО, ЗАО, ОАО, ПРОЕКТ, МОИ',
     'aliases': {}
 }
@@ -93,6 +95,8 @@ def load_cfg():
             pass
     if not c.get('root_dir'):
         c['root_dir'] = detect_yandex()
+    if not c.get('update_url') or 'version.json' in c.get('update_url', ''):
+        c['update_url'] = GITHUB_API_URL
     return c
 
 
@@ -108,7 +112,12 @@ def fmt_size(num_bytes):
         return f'{num_bytes / 1024:.1f} КБ'
     return f'{num_bytes / (1024 * 1024):.2f} МБ'
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
+def parse_ver(v_str):
+    nums = re.findall(r'\d+', str(v_str))
+    return tuple(int(n) for n in nums)
+
+
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -136,12 +145,12 @@ class ProjectHubPro(ctk.CTk):
         self._build_ui()
         self.refresh_projects()
         self.scan_pdfs_async()
-        self.check_upd_async()
+        self.check_upd_async(manual=False)
         self.protocol('WM_DELETE_WINDOW', self._on_close)
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _bind_clipboard_fix(self):
         def _keypress(event):
             if (event.state & 0x4) != 0:
@@ -196,7 +205,7 @@ class ProjectHubPro(ctk.CTk):
             except Exception:
                 pass
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _build_ui(self):
         top = ctk.CTkFrame(self, height=52, corner_radius=0)
         top.pack(fill='x')
@@ -244,7 +253,7 @@ class ProjectHubPro(ctk.CTk):
         self._build_tab_pdf(t5)
         self._build_tab_sett(t6)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _build_tab_new(self, tab):
         ym = datetime.now().strftime('%Y_%m')
         ctk.CTkLabel(tab, text=f'1. Создание НОВОГО ОБЪЕКТА (Авто-префикс: {ym}_)', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(14, 6))
@@ -265,7 +274,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkLabel(tab, text=info_txt, justify='left', text_color='gray75').pack(anchor='w', padx=16, pady=10)
         ctk.CTkButton(tab, text='Создать структуру нового объекта', command=self._create_new_obj, fg_color='#1f8b4c', height=42, width=320).pack(anchor='w', padx=16, pady=10)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _build_tab_add(self, tab):
         ctk.CTkLabel(tab, text='2. Добавить ФАЙЛ / ПРОГРАММУ в выбранный слева проект', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 4))
         ctk.CTkLabel(tab, text='Уникальное имя для нового файла/папки (без пробелов):').pack(anchor='w', padx=16, pady=(4, 2))
@@ -303,7 +312,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(tab, text='Добавить в выбранный проект', command=self._add_item_to_proj, fg_color='#1f8b4c', height=40, width=320).pack(anchor='w', padx=16, pady=12)
         self._reload_templates()
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _build_tab_pub_zip(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         split = ctk.CTkFrame(tab, fg_color='transparent')
@@ -350,7 +359,7 @@ class ProjectHubPro(ctk.CTk):
         self.ent_album_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
         ctk.CTkButton(m_act, text='Склеить PDF', command=self._merge_pdfs_now, fg_color='#d35400', width=115).pack(side='left')
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _build_tab_ops(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         ctk.CTkLabel(tab, text='4. Папки выдачи, выноски и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
@@ -381,7 +390,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(r3, text='Перенести копии в Backup (по всем проектам)', command=self._sort_backups_all, fg_color='#1f8b4c', width=310).pack(side='left', padx=(0, 10))
         ctk.CTkButton(r3, text='Удалить мусор в выбранном проекте', command=self._clean_selected_proj, fg_color='#c0392b', width=260).pack(side='left')
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _build_tab_pdf(self, tab):
         bar = ctk.CTkFrame(tab, fg_color='transparent')
         bar.pack(fill='x', pady=4)
@@ -404,9 +413,9 @@ class ProjectHubPro(ctk.CTk):
         self.ent_ldrive.insert(0, self.cfg.get('local_drive', 'D:'))
         self.ent_ldrive.pack(anchor='w')
 
-        ctk.CTkLabel(sc, text='Ссылка обновлений GitHub (version.json):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', pady=(8, 2))
+        ctk.CTkLabel(sc, text='GitHub API для обновлений:', font=ctk.CTkFont(weight='bold')).pack(anchor='w', pady=(8, 2))
         self.ent_url = ctk.CTkEntry(sc, width=500)
-        self.ent_url.insert(0, self.cfg.get('update_url', ''))
+        self.ent_url.insert(0, self.cfg.get('update_url', GITHUB_API_URL))
         self.ent_url.pack(anchor='w')
 
         ctk.CTkLabel(sc, text='Шифры для PDF (ШИФР = Папка проекта):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', pady=(8, 2))
@@ -414,9 +423,13 @@ class ProjectHubPro(ctk.CTk):
         self.txt_al.pack(anchor='w')
         for k, v in self.cfg.get('aliases', {}).items():
             self.txt_al.insert('end', f'{k} = {v}\n')
-        ctk.CTkButton(sc, text='Сохранить настройки', command=self._save_sett, fg_color='#1f8b4c').pack(anchor='w', pady=12)
 
-# FILE: ProjectHubPro_514.py
+        btn_row = ctk.CTkFrame(sc, fg_color='transparent')
+        btn_row.pack(anchor='w', pady=12)
+        ctk.CTkButton(btn_row, text='Сохранить настройки', command=self._save_sett, fg_color='#1f8b4c').pack(side='left', padx=(0, 10))
+        ctk.CTkButton(btn_row, text='Проверить обновления сейчас', command=lambda: self.check_upd_async(manual=True), fg_color='#2980b9').pack(side='left')
+
+# FILE: ProjectHubPro_515.py
     def refresh_projects(self):
         pdir = self._paths().get('projs')
         if os.path.exists(pdir):
@@ -461,7 +474,7 @@ class ProjectHubPro(ctk.CTk):
                     command=lambda f=p: self._select_proj(f)
                 ).pack(fill='x', pady=1)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _load_proj_files(self):
         self.zip_file_vars.clear()
         if self.selected_project:
@@ -498,7 +511,7 @@ class ProjectHubPro(ctk.CTk):
         for item in self.zip_file_vars:
             item.get('var').set(False)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _create_zip_archive(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -553,7 +566,7 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Архив {zip_name} собран!\nВключено файлов: {len(picked)} (+ _Состав_передачи.txt)')
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _add_pdfs_to_merge(self):
         init_dir = os.path.join(self._paths().get('projs'), self.selected_project) if self.selected_project else self._paths().get('projs')
         files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=(('PDF файлы', '*.pdf'),))
@@ -601,7 +614,7 @@ class ProjectHubPro(ctk.CTk):
             ctk.CTkButton(row, text='▼', width=26, height=24, fg_color='gray30', command=lambda i=idx: self._move_merge_item(i, 1)).pack(side='left', padx=1)
             ctk.CTkButton(row, text='✖', width=26, height=24, fg_color='#922b21', command=lambda i=idx: self._remove_merge_item(i)).pack(side='left', padx=1)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _merge_pdfs_now(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -657,7 +670,7 @@ class ProjectHubPro(ctk.CTk):
         self.opt_tpl.configure(values=items)
         self.opt_tpl.set(items.__getitem__(0))
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _extract_tpl_tags(self, tpl_path):
         base_name = os.path.splitext(os.path.basename(tpl_path)).__getitem__(0)
         res = ''
@@ -710,7 +723,7 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(dir_proj)
         messagebox.showinfo('Готово', f'Структура объекта {full_name} создана!')
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _next_folder_prefix(self, target_proj):
         max_num = 0
         if os.path.exists(target_proj):
@@ -767,7 +780,7 @@ class ProjectHubPro(ctk.CTk):
                 shutil.copy2(tpl_path, os.path.join(dest, fn))
                 msg = f'Создан файл: {fn}'
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
         elif ch == '3':
             dest = self._find_or_make_tag_dir(target_proj, 'AS', 'Advance_Steel', next_pref)
             if tpl_path:
@@ -809,7 +822,7 @@ class ProjectHubPro(ctk.CTk):
         if msg:
             messagebox.showinfo('Готово', msg)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _create_pub_dir(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -865,7 +878,7 @@ class ProjectHubPro(ctk.CTk):
             msg += f'\nПропущено (заняты открытыми программами): {locked}'
         messagebox.showinfo('Готово', msg)
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _clean_selected_proj(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -929,7 +942,7 @@ class ProjectHubPro(ctk.CTk):
             res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
         self.after(0, lambda: self._render_pdfs(res))
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _render_pdfs(self, res):
         for w in self.pdf_scroll.winfo_children():
             w.destroy()
@@ -950,37 +963,15 @@ class ProjectHubPro(ctk.CTk):
             de = ctk.CTkEntry(r, width=200)
             de.insert(0, it.get('desc'))
             de.pack(side='left', fill='x', expand=True, padx=4)
-            self.pdf_items.append({'sel': v, 'd': it, 'pm': pm, 'se': se, 'de': de})
-        self.status.configure(text=f'Файлов: {len(res)}')
+            self.pdf_items.append({'sel':
 
-    def _run_pdfs(self):
-        paths = self._paths()
-        pdir = paths.get('projs')
-        qdir = paths.get('quar')
-        log = paths.get('log')
-        cnt = 0
-        for x in self.pdf_items:
-            if not x.get('sel').get():
-                continue
-            d = x.get('d')
-            pc = x.get('pm').get()
-            tdir = qdir if pc.startswith('09_Неопределенный') else os.path.join(pdir, pc, self.cfg.get('target_pdf_subfolder', '00_Входящие_PDF_и_ТЗ'))
-            os.makedirs(tdir, exist_ok=True)
-            obj = 'Неопределен' if pc.startswith('09_Неопределенный') else re.sub(r'^20\d{2}[_\-\s]*\d{2}[_\-\s]*', '', pc).replace(' ', '-')
-            nn = re.sub(r'[\\/:*?"<>|]', '-', f"{d.get('ym')}_{obj}_{x.get('se').get()}_{x.get('de').get()}.pdf")
-            shutil.move(d.get('fp'), os.path.join(tdir, nn))
-            with open(log, 'a', encoding='utf-8') as lf:
-                lf.write(f"{datetime.now()} | {d.get('fn')} -> {nn}\n")
-            cnt += 1
-        self.scan_pdfs_async()
-        self._load_proj_files()
-        messagebox.showinfo('Готово', f'Разложено: {cnt}')
 
-# FILE: ProjectHubPro_514.py
+```python
+# FILE: ProjectHubPro_515.py
     def _save_sett(self):
         self.cfg['root_dir'] = self.ent_root.get().strip()
         self.cfg['local_drive'] = self.ent_ldrive.get().strip() or 'D:'
-        self.cfg['update_url'] = self.ent_url.get().strip()
+        self.cfg['update_url'] = self.ent_url.get().strip() or GITHUB_API_URL
         al = {}
         for l in self.txt_al.get('1.0', 'end').splitlines():
             if '=' in l:
@@ -1017,23 +1008,38 @@ class ProjectHubPro(ctk.CTk):
         else:
             self.destroy()
 
-    def check_upd_async(self):
-        threading.Thread(target=self._chk_upd, daemon=True).start()
+# FILE: ProjectHubPro_515.py
+    def check_upd_async(self, manual=False):
+        threading.Thread(target=lambda: self._chk_upd(manual), daemon=True).start()
 
-    def _chk_upd(self):
-        u = self.cfg.get('update_url', '').strip()
-        if u.startswith('http'):
-            try:
-                req = urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'})
-                raw_data = urllib.request.urlopen(req, timeout=8).read().decode('utf-8-sig')
-                inf = json.loads(raw_data)
-                if inf.get('version', APP_VERSION) > APP_VERSION:
-                    self.remote_exe = inf.get('exe_url')
-                    self.after(0, lambda v=inf.get('version'): (self.btn_upd.configure(text=f'Обновить v{v}'), self.btn_upd.pack(side='right', padx=10)))
-            except Exception:
-                pass
+    def _chk_upd(self, manual=False):
+        u = self.cfg.get('update_url', GITHUB_API_URL).strip()
+        if not u.startswith('http'):
+            u = GITHUB_API_URL
+        try:
+            ctx = ssl.create_default_context()
+            req = urllib.request.Request(u, headers={'User-Agent': 'ProjectHubPro-Updater'})
+            raw_data = urllib.request.urlopen(req, timeout=10, context=ctx).read().decode('utf-8-sig')
+            inf = json.loads(raw_data)
+            tag = str(inf.get('tag_name') or inf.get('version') or '').lstrip('vV')
+            exe_link = inf.get('exe_url')
+            if not exe_link and isinstance(inf.get('assets'), list):
+                for asset in inf.get('assets'):
+                    if str(asset.get('name', '')).lower().endswith('.exe'):
+                        exe_link = asset.get('browser_download_url')
+                        break
+            if tag and parse_ver(tag) > parse_ver(APP_VERSION) and exe_link:
+                self.remote_exe = exe_link
+                self.after(0, lambda v=tag: (self.btn_upd.configure(text=f'Обновить v{v}'), self.btn_upd.pack(side='right', padx=10)))
+                if manual:
+                    self.after(0, lambda v=tag: messagebox.showinfo('Обновление', f'Доступна новая версия v{v}!\nНажмите оранжевую кнопку «Обновить v{v}» вверху окна.'))
+            elif manual:
+                self.after(0, lambda: messagebox.showinfo('Обновление', f'У вас установлена актуальная версия v{APP_VERSION}.'))
+        except Exception as e:
+            if manual:
+                self.after(0, lambda err=str(e): messagebox.showerror('Ошибка проверки', f'Не удалось проверить обновления:\n{err}'))
 
-# FILE: ProjectHubPro_514.py
+# FILE: ProjectHubPro_515.py
     def _do_upd_async(self):
         if not self.remote_exe:
             return
@@ -1046,15 +1052,16 @@ class ProjectHubPro(ctk.CTk):
     def _do_upd_worker(self):
         try:
             ne = sys.executable + '.new'
+            ctx = ssl.create_default_context()
             req = urllib.request.Request(self.remote_exe, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req, timeout=30) as resp, open(ne, 'wb') as out_f:
+            with urllib.request.urlopen(req, timeout=45, context=ctx) as resp, open(ne, 'wb') as out_f:
                 shutil.copyfileobj(resp, out_f)
             if not os.path.exists(ne) or os.path.getsize(ne) < 5 * 1024 * 1024:
                 if os.path.exists(ne):
                     os.remove(ne)
                 self.after(0, lambda: (
                     self.btn_upd.configure(text='Ошибка загрузки', state='normal'),
-                    messagebox.showerror('Ошибка обновления', 'Файл обновления скачался не полностью. Попробуйте позже или скачайте вручную с GitHub.')
+                    messagebox.showerror('Ошибка обновления', 'Файл обновления скачался не полностью. Попробуйте позже.')
                 ))
                 return
             ub = os.path.join(APP_DATA, 'u.bat')
