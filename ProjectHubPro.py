@@ -1,4 +1,4 @@
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
 import os
 import re
 import sys
@@ -29,10 +29,11 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '5.1.1'
+APP_VERSION = '5.1.4'
 SECTION_TAGS = ('АР', 'КР', 'КЖ', 'КМД', 'КМ', 'ОВ', 'ВК', 'ОБМ', 'ГП', 'ТХ', 'ЭОМ', 'СС', 'ВЫНОС')
+TRASH_EXTS = ('.bak', '.sv$', '.ac$', '.skb', '.dwl', '.dwl2')
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
 def detect_yandex():
     user_home = os.path.expanduser('~')
     for folder in ('Яндекс.Диск', 'Yandex.Disk', 'YandexDisk'):
@@ -53,12 +54,12 @@ def detect_autodesk_versions():
     if os.path.exists(base_adsk):
         for d in sorted(os.listdir(base_adsk)):
             if d.startswith('Revit 20') and len(d) >= 10:
-                revit_ver = 'R' + d[-2:]
+                revit_ver = 'R' + d.__getitem__(slice(-2, None))
             elif d.startswith('AutoCAD 20') and len(d) >= 12:
-                cad_ver = 'CAD' + d[-2:]
+                cad_ver = 'CAD' + d.__getitem__(slice(-2, None))
     return revit_ver, cad_ver
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
 APP_DATA = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'ProjectHubPro')
 os.makedirs(APP_DATA, exist_ok=True)
 CFG_FILE = os.path.join(APP_DATA, 'config.json')
@@ -107,7 +108,7 @@ def fmt_size(num_bytes):
         return f'{num_bytes / 1024:.1f} КБ'
     return f'{num_bytes / (1024 * 1024):.2f} МБ'
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -140,7 +141,7 @@ class ProjectHubPro(ctk.CTk):
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _bind_clipboard_fix(self):
         def _keypress(event):
             if (event.state & 0x4) != 0:
@@ -195,7 +196,7 @@ class ProjectHubPro(ctk.CTk):
             except Exception:
                 pass
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _build_ui(self):
         top = ctk.CTkFrame(self, height=52, corner_radius=0)
         top.pack(fill='x')
@@ -207,7 +208,7 @@ class ProjectHubPro(ctk.CTk):
             font=ctk.CTkFont(size=14, weight='bold')
         ).pack(side='left', padx=12, pady=10)
         ctk.CTkSwitch(top, text='Автопилот', variable=self.auto_var, command=self._toggle_auto).pack(side='left', padx=10)
-        self.btn_upd = ctk.CTkButton(top, text='Обновить', command=self._do_upd, fg_color='#d35400', width=140)
+        self.btn_upd = ctk.CTkButton(top, text='Обновить', command=self._do_upd_async, fg_color='#d35400', width=155)
         self.status = ctk.CTkLabel(top, text='Готов', text_color='gray')
         self.status.pack(side='right', padx=15)
 
@@ -243,7 +244,7 @@ class ProjectHubPro(ctk.CTk):
         self._build_tab_pdf(t5)
         self._build_tab_sett(t6)
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _build_tab_new(self, tab):
         ym = datetime.now().strftime('%Y_%m')
         ctk.CTkLabel(tab, text=f'1. Создание НОВОГО ОБЪЕКТА (Авто-префикс: {ym}_)', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(14, 6))
@@ -254,16 +255,17 @@ class ProjectHubPro(ctk.CTk):
         info_txt = (
             f'Будет создана точная структура папок:\n'
             f'  • 00_Входящие_PDF_и_ТЗ\n'
-            f'  • 01_[{self.revit_ver}]_Revit (+ Backup)\n'
-            f'  • 02_[{self.cad_ver}]_AutoCAD (+ Xref, Эскизы)\n'
-            f'  • 03_[DOC]_Офис_и_Расчеты\n'
-            f'  • 04_[PDF]_Выдача_Заказчику\n'
-            f'  • 05_[ГЕО]_Выноски_и_Геодезия (01_Подготовка_в_CAD, 02_Файлы_для_приборов, 03_Исполнительная)\n'
+            f'  • 01_({self.revit_ver})_Revit (+ Backup)\n'
+            f'  • 02_({self.cad_ver})_AutoCAD (+ Xref, Эскизы)\n'
+            f'  • 03_(DOC)_Офис_и_Расчеты\n'
+            f'  • 04_(PDF)_Выдача_Заказчику\n'
+            f'  • 05_(ГЕО)_Выноски_и_Геодезия (01_Подготовка_в_CAD, 02_Файлы_для_приборов, 03_Исполнительная)\n'
             f'  • На диске {self.cfg.get("local_drive", "D:")}\\01_ЗАМЕРЫ_И_СКАНИРОВАНИЕ + ярлык в папке проекта'
         )
         ctk.CTkLabel(tab, text=info_txt, justify='left', text_color='gray75').pack(anchor='w', padx=16, pady=10)
         ctk.CTkButton(tab, text='Создать структуру нового объекта', command=self._create_new_obj, fg_color='#1f8b4c', height=42, width=320).pack(anchor='w', padx=16, pady=10)
 
+# FILE: ProjectHubPro_514.py
     def _build_tab_add(self, tab):
         ctk.CTkLabel(tab, text='2. Добавить ФАЙЛ / ПРОГРАММУ в выбранный слева проект', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 4))
         ctk.CTkLabel(tab, text='Уникальное имя для нового файла/папки (без пробелов):').pack(anchor='w', padx=16, pady=(4, 2))
@@ -273,13 +275,13 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkLabel(tab, text='Куда добавить (программа / раздел):').pack(anchor='w', padx=16, pady=(8, 2))
         self.soft_var = tk.StringVar(value='1')
         opts = (
-            ('1', f'1 - В Revit (в 01_[{self.revit_ver}]_Revit)'),
-            ('2', f'2 - В AutoCAD (в 02_[{self.cad_ver}]_AutoCAD)'),
-            ('3', '3 - В Advance Steel (папка [AS] или новая NN_[AS]_Advance_Steel)'),
-            ('4', '4 - В Civil 3D (папка [C3D] или новая NN_[C3D]_Civil_3D)'),
-            ('5', '5 - В Tekla (папка [TEKLA] или новая NN_[TEKLA]_Tekla)'),
-            ('6', '6 - В SketchUp (папка [SKP] или новая NN_[SKP]_SketchUp)'),
-            ('7', '7 - В Выноски (в 05_[ГЕО]_Выноски_и_Геодезия\\01_Подготовка_в_CAD)'),
+            ('1', f'1 - В Revit (в 01_({self.revit_ver})_Revit)'),
+            ('2', f'2 - В AutoCAD (в 02_({self.cad_ver})_AutoCAD)'),
+            ('3', '3 - В Advance Steel (папка (AS) или новая NN_(AS)_Advance_Steel)'),
+            ('4', '4 - В Civil 3D (папка (C3D) или новая NN_(C3D)_Civil_3D)'),
+            ('5', '5 - В Tekla (папка (TEKLA) или новая NN_(TEKLA)_Tekla)'),
+            ('6', '6 - В SketchUp (папка (SKP) или новая NN_(SKP)_SketchUp)'),
+            ('7', '7 - В Выноски (в 05_(ГЕО)_Выноски_и_Геодезия\\01_Подготовка_в_CAD)'),
             ('8', '8 - Создать отдельную новую папку с тегом программы')
         )
         for val, lbl in opts:
@@ -301,7 +303,7 @@ class ProjectHubPro(ctk.CTk):
         ctk.CTkButton(tab, text='Добавить в выбранный проект', command=self._add_item_to_proj, fg_color='#1f8b4c', height=40, width=320).pack(anchor='w', padx=16, pady=12)
         self._reload_templates()
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _build_tab_pub_zip(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         split = ctk.CTkFrame(tab, fg_color='transparent')
@@ -348,14 +350,14 @@ class ProjectHubPro(ctk.CTk):
         self.ent_album_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
         ctk.CTkButton(m_act, text='Склеить PDF', command=self._merge_pdfs_now, fg_color='#d35400', width=115).pack(side='left')
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _build_tab_ops(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
         ctk.CTkLabel(tab, text='4. Папки выдачи, выноски и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
 
         f1 = ctk.CTkFrame(tab)
         f1.pack(fill='x', padx=16, pady=6)
-        ctk.CTkLabel(f1, text=f'Создать пустую папку ВЫДАЧИ ЗАКАЗЧИКУ (04_[PDF]_Выдача_Заказчику\\{td}_...):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
+        ctk.CTkLabel(f1, text=f'Создать пустую папку ВЫДАЧИ ЗАКАЗЧИКУ (04_(PDF)_Выдача_Заказчику\\{td}_...):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
         r1 = ctk.CTkFrame(f1, fg_color='transparent')
         r1.pack(fill='x', padx=12, pady=(0, 10))
         self.ent_pub = ctk.CTkEntry(r1, width=340, placeholder_text='Что выдаем (например: КЖ_Альбом или Ведомость)')
@@ -364,7 +366,7 @@ class ProjectHubPro(ctk.CTk):
 
         f2 = ctk.CTkFrame(tab)
         f2.pack(fill='x', padx=16, pady=6)
-        ctk.CTkLabel(f2, text=f'Создать папку ВЫЕЗДА / ВЫНОСКИ (05_[ГЕО]...\\02_Файлы_для_приборов\\{td}_...):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
+        ctk.CTkLabel(f2, text=f'Создать папку ВЫЕЗДА / ВЫНОСКИ (05_(ГЕО)...\\02_Файлы_для_приборов\\{td}_...):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
         r2 = ctk.CTkFrame(f2, fg_color='transparent')
         r2.pack(fill='x', padx=12, pady=(0, 10))
         self.ent_surv = ctk.CTkEntry(r2, width=340, placeholder_text='Что выносим (например: Анкеры_Ось_А)')
@@ -373,12 +375,13 @@ class ProjectHubPro(ctk.CTk):
 
         f3 = ctk.CTkFrame(tab)
         f3.pack(fill='x', padx=16, pady=6)
-        ctk.CTkLabel(f3, text='Сортировка резервных копий и очистка мусора (.00*.rvt / .bak / .skb / .sv$ / .ac$):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
+        ctk.CTkLabel(f3, text='Сортировка резервных копий и очистка мусора (.00*.rvt / .bak / .skb / .sv$ / .ac$ / .dwl):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
         r3 = ctk.CTkFrame(f3, fg_color='transparent')
         r3.pack(fill='x', padx=12, pady=(0, 10))
         ctk.CTkButton(r3, text='Перенести копии в Backup (по всем проектам)', command=self._sort_backups_all, fg_color='#1f8b4c', width=310).pack(side='left', padx=(0, 10))
         ctk.CTkButton(r3, text='Удалить мусор в выбранном проекте', command=self._clean_selected_proj, fg_color='#c0392b', width=260).pack(side='left')
 
+# FILE: ProjectHubPro_514.py
     def _build_tab_pdf(self, tab):
         bar = ctk.CTkFrame(tab, fg_color='transparent')
         bar.pack(fill='x', pady=4)
@@ -413,7 +416,7 @@ class ProjectHubPro(ctk.CTk):
             self.txt_al.insert('end', f'{k} = {v}\n')
         ctk.CTkButton(sc, text='Сохранить настройки', command=self._save_sett, fg_color='#1f8b4c').pack(anchor='w', pady=12)
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def refresh_projects(self):
         pdir = self._paths().get('projs')
         if os.path.exists(pdir):
@@ -458,6 +461,7 @@ class ProjectHubPro(ctk.CTk):
                     command=lambda f=p: self._select_proj(f)
                 ).pack(fill='x', pady=1)
 
+# FILE: ProjectHubPro_514.py
     def _load_proj_files(self):
         self.zip_file_vars.clear()
         if self.selected_project:
@@ -468,7 +472,7 @@ class ProjectHubPro(ctk.CTk):
                         continue
                     for f in sorted(files):
                         fl = f.lower()
-                        if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith(('.bak', '.sv$', '.ac$', '.skb', '.lnk')):
+                        if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith(TRASH_EXTS) or fl.endswith('.lnk'):
                             continue
                         fp = os.path.join(root, f)
                         rel = os.path.relpath(fp, proj_dir)
@@ -494,7 +498,7 @@ class ProjectHubPro(ctk.CTk):
         for item in self.zip_file_vars:
             item.get('var').set(False)
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _create_zip_archive(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -540,7 +544,7 @@ class ProjectHubPro(ctk.CTk):
                         extra_info = f' | Листов: {pages_cnt}'
                     except Exception:
                         pass
-                lines.append(f'{idx}. {arc_name}  [{fmt_size(sz)}{extra_info}]')
+                lines.append(f'{idx}. {arc_name}  ({fmt_size(sz)}{extra_info})')
                 idx += 1
             lines.append('')
             lines.append(f'Итоговый размер файлов без сжатия: {fmt_size(total_bytes)}')
@@ -549,9 +553,10 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Архив {zip_name} собран!\nВключено файлов: {len(picked)} (+ _Состав_передачи.txt)')
 
+# FILE: ProjectHubPro_514.py
     def _add_pdfs_to_merge(self):
         init_dir = os.path.join(self._paths().get('projs'), self.selected_project) if self.selected_project else self._paths().get('projs')
-        files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=[('PDF файлы', '*.pdf')])
+        files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=(('PDF файлы', '*.pdf'),))
         for f in files:
             if f not in self.merge_pdf_paths:
                 self.merge_pdf_paths.append(f)
@@ -596,6 +601,7 @@ class ProjectHubPro(ctk.CTk):
             ctk.CTkButton(row, text='▼', width=26, height=24, fg_color='gray30', command=lambda i=idx: self._move_merge_item(i, 1)).pack(side='left', padx=1)
             ctk.CTkButton(row, text='✖', width=26, height=24, fg_color='#922b21', command=lambda i=idx: self._remove_merge_item(i)).pack(side='left', padx=1)
 
+# FILE: ProjectHubPro_514.py
     def _merge_pdfs_now(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -624,7 +630,6 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(pub_dir)
         messagebox.showinfo('Готово', f'Альбом {td}_{raw_name}.pdf успешно склеен!\nИтого страниц: {total_pages}')
 
-# FILE: ProjectHubPro_511.py
     def _on_soft_change(self):
         self._reload_templates()
 
@@ -652,6 +657,7 @@ class ProjectHubPro(ctk.CTk):
         self.opt_tpl.configure(values=items)
         self.opt_tpl.set(items.__getitem__(0))
 
+# FILE: ProjectHubPro_514.py
     def _extract_tpl_tags(self, tpl_path):
         base_name = os.path.splitext(os.path.basename(tpl_path)).__getitem__(0)
         res = ''
@@ -704,6 +710,7 @@ class ProjectHubPro(ctk.CTk):
         os.startfile(dir_proj)
         messagebox.showinfo('Готово', f'Структура объекта {full_name} создана!')
 
+# FILE: ProjectHubPro_514.py
     def _next_folder_prefix(self, target_proj):
         max_num = 0
         if os.path.exists(target_proj):
@@ -759,6 +766,8 @@ class ProjectHubPro(ctk.CTk):
                 fn = f'{new_base}{tpl_tag}_{self.cad_ver}.dwg'
                 shutil.copy2(tpl_path, os.path.join(dest, fn))
                 msg = f'Создан файл: {fn}'
+
+# FILE: ProjectHubPro_514.py
         elif ch == '3':
             dest = self._find_or_make_tag_dir(target_proj, 'AS', 'Advance_Steel', next_pref)
             if tpl_path:
@@ -800,7 +809,7 @@ class ProjectHubPro(ctk.CTk):
         if msg:
             messagebox.showinfo('Готово', msg)
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _create_pub_dir(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -856,6 +865,7 @@ class ProjectHubPro(ctk.CTk):
             msg += f'\nПропущено (заняты открытыми программами): {locked}'
         messagebox.showinfo('Готово', msg)
 
+# FILE: ProjectHubPro_514.py
     def _clean_selected_proj(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -865,7 +875,7 @@ class ProjectHubPro(ctk.CTk):
         for root, dirs, files in os.walk(cpath):
             for f in files:
                 fl = f.lower()
-                if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith(('.bak', '.sv$', '.ac$', '.skb')):
+                if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith(TRASH_EXTS):
                     try:
                         os.remove(os.path.join(root, f))
                         deleted += 1
@@ -919,7 +929,7 @@ class ProjectHubPro(ctk.CTk):
             res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
         self.after(0, lambda: self._render_pdfs(res))
 
-# FILE: ProjectHubPro_511.py
+# FILE: ProjectHubPro_514.py
     def _render_pdfs(self, res):
         for w in self.pdf_scroll.winfo_children():
             w.destroy()
@@ -966,6 +976,7 @@ class ProjectHubPro(ctk.CTk):
         self._load_proj_files()
         messagebox.showinfo('Готово', f'Разложено: {cnt}')
 
+# FILE: ProjectHubPro_514.py
     def _save_sett(self):
         self.cfg['root_dir'] = self.ent_root.get().strip()
         self.cfg['local_drive'] = self.ent_ldrive.get().strip() or 'D:'
@@ -1013,7 +1024,8 @@ class ProjectHubPro(ctk.CTk):
         u = self.cfg.get('update_url', '').strip()
         if u.startswith('http'):
             try:
-                raw_data = urllib.request.urlopen(u, timeout=5).read().decode('utf-8-sig')
+                req = urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'})
+                raw_data = urllib.request.urlopen(req, timeout=8).read().decode('utf-8-sig')
                 inf = json.loads(raw_data)
                 if inf.get('version', APP_VERSION) > APP_VERSION:
                     self.remote_exe = inf.get('exe_url')
@@ -1021,16 +1033,40 @@ class ProjectHubPro(ctk.CTk):
             except Exception:
                 pass
 
-    def _do_upd(self):
-        if not self.remote_exe or not getattr(sys, 'frozen', False):
+# FILE: ProjectHubPro_514.py
+    def _do_upd_async(self):
+        if not self.remote_exe:
             return
-        ne = sys.executable + '.new'
-        urllib.request.urlretrieve(self.remote_exe, ne)
-        ub = os.path.join(APP_DATA, 'u.bat')
-        with open(ub, 'w') as f:
-            f.write(f'@echo off\nset _MEIPASS2=\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\nstart "" "{sys.executable}"\n')
-        subprocess.Popen(ub, shell=True)
-        os._exit(0)
+        if not getattr(sys, 'frozen', False):
+            messagebox.showinfo('Инфо', 'Автообновление работает только в скомпилированном .exe файле.')
+            return
+        self.btn_upd.configure(text='Скачивание...', state='disabled')
+        threading.Thread(target=self._do_upd_worker, daemon=True).start()
+
+    def _do_upd_worker(self):
+        try:
+            ne = sys.executable + '.new'
+            req = urllib.request.Request(self.remote_exe, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=30) as resp, open(ne, 'wb') as out_f:
+                shutil.copyfileobj(resp, out_f)
+            if not os.path.exists(ne) or os.path.getsize(ne) < 5 * 1024 * 1024:
+                if os.path.exists(ne):
+                    os.remove(ne)
+                self.after(0, lambda: (
+                    self.btn_upd.configure(text='Ошибка загрузки', state='normal'),
+                    messagebox.showerror('Ошибка обновления', 'Файл обновления скачался не полностью. Попробуйте позже или скачайте вручную с GitHub.')
+                ))
+                return
+            ub = os.path.join(APP_DATA, 'u.bat')
+            with open(ub, 'w', encoding='cp866', errors='ignore') as f:
+                f.write(f'@echo off\nset _MEIPASS2=\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\nstart "" "{sys.executable}"\n')
+            subprocess.Popen(ub, shell=True)
+            os._exit(0)
+        except Exception as e:
+            self.after(0, lambda err=str(e): (
+                self.btn_upd.configure(text='Обновить', state='normal'),
+                messagebox.showerror('Ошибка обновления', f'Не удалось скачать обновление:\n{err}')
+            ))
 
 
 if __name__ == '__main__':
