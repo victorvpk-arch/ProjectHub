@@ -5,15 +5,16 @@ import sys
 import json
 import time
 import shutil
+import zipfile
 import traceback
 import urllib.request
 import threading
 import subprocess
 from datetime import datetime
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
 import customtkinter as ctk
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
 try:
     import win32com.client
@@ -28,7 +29,7 @@ try:
 except ImportError:
     HAS_TRAY = False
 
-APP_VERSION = '5.0.0'
+APP_VERSION = '5.1.0'
 SECTION_TAGS = ('АР', 'КР', 'КЖ', 'КМД', 'КМ', 'ОВ', 'ВК', 'ОБМ', 'ГП', 'ТХ', 'ЭОМ', 'СС', 'ВЫНОС')
 
 
@@ -99,13 +100,21 @@ def save_cfg(c):
         json.dump(c, f, ensure_ascii=False, indent=4)
 
 
+def fmt_size(num_bytes):
+    if num_bytes < 1024:
+        return f'{num_bytes} Б'
+    elif num_bytes < 1024 * 1024:
+        return f'{num_bytes / 1024:.1f} КБ'
+    return f'{num_bytes / (1024 * 1024):.2f} МБ'
+
+# FILE: ProjectHubPro.py
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.cfg = load_cfg()
         self.revit_ver, self.cad_ver = detect_autodesk_versions()
         self.title(f'Пульт управления проектами v{APP_VERSION} ({self.revit_ver} / {self.cad_ver})')
-        self.geometry('1240x760')
+        self.geometry('1260x780')
         try:
             ctk.set_appearance_mode(self.cfg.get('theme', 'Dark'))
         except Exception:
@@ -115,6 +124,8 @@ class ProjectHubPro(ctk.CTk):
         self.project_list = list()
         self.selected_project = ''
         self.tpl_map = dict()
+        self.zip_file_vars = list()
+        self.merge_pdf_paths = list()
         self.remote_exe = None
         self.tray = None
         self.auto_var = tk.BooleanVar(value=bool(self.cfg.get('autopilot', False)))
@@ -129,7 +140,6 @@ class ProjectHubPro(ctk.CTk):
         if self.auto_var.get():
             threading.Thread(target=self._auto_loop, daemon=True).start()
 
-# FILE: ProjectHubPro.py
     def _bind_clipboard_fix(self):
         def _keypress(event):
             if (event.state & 0x4) != 0:
@@ -203,7 +213,7 @@ class ProjectHubPro(ctk.CTk):
         main = ctk.CTkFrame(self, fg_color='transparent')
         main.pack(fill='both', expand=True, padx=10, pady=8)
 
-        left = ctk.CTkFrame(main, width=285)
+        left = ctk.CTkFrame(main, width=280)
         left.pack(side='left', fill='y', padx=(0, 8))
         left.pack_propagate(False)
         ctk.CTkLabel(left, text='ПРОЕКТЫ (клик — выбрать)', font=ctk.CTkFont(weight='bold')).pack(pady=(8, 2))
@@ -220,15 +230,17 @@ class ProjectHubPro(ctk.CTk):
         self.tabs.pack(side='left', fill='both', expand=True)
         t1 = self.tabs.add('1. Новый объект')
         t2 = self.tabs.add('2. Добавить файл / ПО')
-        t3 = self.tabs.add('3. Выдача / Выноска / Backup')
-        t4 = self.tabs.add('4. Входящие PDF')
-        t5 = self.tabs.add('Настройки')
+        t3 = self.tabs.add('3. Выдача / Склейка PDF / ZIP')
+        t4 = self.tabs.add('4. Выноски и Backup')
+        t5 = self.tabs.add('5. Входящие PDF')
+        t6 = self.tabs.add('Настройки')
 
         self._build_tab_new(t1)
         self._build_tab_add(t2)
-        self._build_tab_ops(t3)
-        self._build_tab_pdf(t4)
-        self._build_tab_sett(t5)
+        self._build_tab_pub_zip(t3)
+        self._build_tab_ops(t4)
+        self._build_tab_pdf(t5)
+        self._build_tab_sett(t6)
 
 # FILE: ProjectHubPro.py
     def _build_tab_new(self, tab):
@@ -289,13 +301,60 @@ class ProjectHubPro(ctk.CTk):
         self._reload_templates()
 
 # FILE: ProjectHubPro.py
+    def _build_tab_pub_zip(self, tab):
+        td = datetime.now().strftime('%Y-%m-%d')
+        split = ctk.CTkFrame(tab, fg_color='transparent')
+        split.pack(fill='both', expand=True, padx=4, pady=4)
+
+        left_box = ctk.CTkFrame(split)
+        left_box.pack(side='left', fill='both', expand=True, padx=(0, 6))
+        ctk.CTkLabel(left_box, text='Сборка ZIP-архива с описью (выберите файлы проекта галочками)', font=ctk.CTkFont(size=13, weight='bold')).pack(anchor='w', padx=10, pady=(8, 4))
+
+        f_bar = ctk.CTkFrame(left_box, fg_color='transparent')
+        f_bar.pack(fill='x', padx=8, pady=2)
+        self.ent_zip_filter = ctk.CTkEntry(f_bar, placeholder_text='Фильтр (например .pdf или КЖ)...')
+        self.ent_zip_filter.pack(side='left', fill='x', expand=True, padx=(0, 4))
+        self.ent_zip_filter.bind('<KeyRelease>', lambda e: self._render_proj_files())
+        ctk.CTkButton(f_bar, text='Обновить', command=self._load_proj_files, width=85, fg_color='gray30').pack(side='left', padx=2)
+        ctk.CTkButton(f_bar, text='Снять все', command=self._uncheck_all_zip, width=85, fg_color='gray30').pack(side='left', padx=2)
+
+        self.zip_scroll = ctk.CTkScrollableFrame(left_box)
+        self.zip_scroll.pack(fill='both', expand=True, padx=8, pady=4)
+
+        z_act = ctk.CTkFrame(left_box, fg_color='transparent')
+        z_act.pack(fill='x', padx=8, pady=(4, 8))
+        self.ent_zip_name = ctk.CTkEntry(z_act, placeholder_text=f'Имя пакета (после {td}_)...')
+        self.ent_zip_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
+        ctk.CTkButton(z_act, text='Собрать ZIP + Опись', command=self._create_zip_archive, fg_color='#1f8b4c', width=165).pack(side='left')
+
+        right_box = ctk.CTkFrame(split, width=370)
+        right_box.pack(side='left', fill='y')
+        right_box.pack_propagate(False)
+        ctk.CTkLabel(right_box, text='Склейка PDF-альбома', font=ctk.CTkFont(size=13, weight='bold')).pack(anchor='w', padx=10, pady=(8, 4))
+
+        m_bar = ctk.CTkFrame(right_box, fg_color='transparent')
+        m_bar.pack(fill='x', padx=8, pady=2)
+        ctk.CTkButton(m_bar, text='+ Добавить PDF', command=self._add_pdfs_to_merge, width=120).pack(side='left', padx=(0, 4))
+        ctk.CTkButton(m_bar, text='Из отмеченных PDF', command=self._import_checked_pdfs_to_merge, width=140, fg_color='#2980b9').pack(side='left', padx=(0, 4))
+        ctk.CTkButton(m_bar, text='Очистить', command=self._clear_merge_list, width=70, fg_color='gray30').pack(side='left')
+
+        self.merge_scroll = ctk.CTkScrollableFrame(right_box)
+        self.merge_scroll.pack(fill='both', expand=True, padx=8, pady=4)
+
+        m_act = ctk.CTkFrame(right_box, fg_color='transparent')
+        m_act.pack(fill='x', padx=8, pady=(4, 8))
+        self.ent_album_name = ctk.CTkEntry(m_act, placeholder_text='Имя альбома (КЖ_Альбом)...')
+        self.ent_album_name.pack(side='left', fill='x', expand=True, padx=(0, 6))
+        ctk.CTkButton(m_act, text='Склеить PDF', command=self._merge_pdfs_now, fg_color='#d35400', width=115).pack(side='left')
+
+# FILE: ProjectHubPro.py
     def _build_tab_ops(self, tab):
         td = datetime.now().strftime('%Y-%m-%d')
-        ctk.CTkLabel(tab, text='3. Операции с выбранным проектом и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
+        ctk.CTkLabel(tab, text='4. Папки выдачи, выноски и очистка Backup', font=ctk.CTkFont(size=15, weight='bold')).pack(anchor='w', padx=16, pady=(12, 8))
 
         f1 = ctk.CTkFrame(tab)
         f1.pack(fill='x', padx=16, pady=6)
-        ctk.CTkLabel(f1, text=f'Создать папку ВЫДАЧИ ЗАКАЗЧИКУ (04_[PDF]_Выдача_Заказчику\\{td}_...):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
+        ctk.CTkLabel(f1, text=f'Создать пустую папку ВЫДАЧИ ЗАКАЗЧИКУ (04_[PDF]_Выдача_Заказчику\\{td}_...):', font=ctk.CTkFont(weight='bold')).pack(anchor='w', padx=12, pady=(8, 4))
         r1 = ctk.CTkFrame(f1, fg_color='transparent')
         r1.pack(fill='x', padx=12, pady=(0, 10))
         self.ent_pub = ctk.CTkEntry(r1, width=340, placeholder_text='Что выдаем (например: КЖ_Альбом или Ведомость)')
@@ -364,6 +423,7 @@ class ProjectHubPro(ctk.CTk):
             self.selected_project = self.project_list.__getitem__(0) if len(self.project_list) > 0 else ''
         self._update_sel_label()
         self._render_projs()
+        self._load_proj_files()
 
     def _update_sel_label(self):
         self.lbl_sel_proj.configure(text=self.selected_project if self.selected_project else 'Не выбран')
@@ -372,6 +432,7 @@ class ProjectHubPro(ctk.CTk):
         self.selected_project = name
         self._update_sel_label()
         self._render_projs()
+        self._load_proj_files()
 
     def _open_sel_proj(self):
         if not self.selected_project:
@@ -396,6 +457,173 @@ class ProjectHubPro(ctk.CTk):
                     command=lambda f=p: self._select_proj(f)
                 ).pack(fill='x', pady=1)
 
+    def _load_proj_files(self):
+        self.zip_file_vars.clear()
+        if self.selected_project:
+            proj_dir = os.path.join(self._paths().get('projs'), self.selected_project)
+            if os.path.exists(proj_dir):
+                for root, dirs, files in os.walk(proj_dir):
+                    if 'backup' in root.lower().split(os.sep):
+                        continue
+                    for f in sorted(files):
+                        fl = f.lower()
+                        if re.search(r'\.00\d+\.(rvt|rfa)$', fl) or fl.endswith(('.bak', '.sv$', '.ac$', '.skb', '.lnk')):
+                            continue
+                        fp = os.path.join(root, f)
+                        rel = os.path.relpath(fp, proj_dir)
+                        try:
+                            sz = os.path.getsize(fp)
+                        except Exception:
+                            sz = 0
+                        self.zip_file_vars.append({'var': tk.BooleanVar(value=False), 'path': fp, 'rel': rel, 'name': f, 'size': sz})
+        self._render_proj_files()
+
+    def _render_proj_files(self):
+        for w in self.zip_scroll.winfo_children():
+            w.destroy()
+        q = self.ent_zip_filter.get().strip().lower()
+        for item in self.zip_file_vars:
+            rel = item.get('rel')
+            if not q or q in rel.lower():
+                row = ctk.CTkFrame(self.zip_scroll, fg_color='transparent')
+                row.pack(fill='x', pady=1)
+                ctk.CTkCheckBox(row, text=f"{rel}  ({fmt_size(item.get('size'))})", variable=item.get('var'), font=ctk.CTkFont(size=12)).pack(anchor='w', padx=4)
+
+    def _uncheck_all_zip(self):
+        for item in self.zip_file_vars:
+            item.get('var').set(False)
+
+    def _create_zip_archive(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        picked = list(it for it in self.zip_file_vars if it.get('var').get() and os.path.exists(it.get('path')))
+        if not picked:
+            messagebox.showwarning('Внимание', 'Отметьте галочками хотя бы один файл для упаковки в ZIP!')
+            return
+        raw_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_zip_name.get().strip())) or 'Выдача_Заказчику'
+        td = datetime.now().strftime('%Y-%m-%d')
+        pub_dir = os.path.join(self._paths().get('projs'), self.selected_project, '04_[PDF]_Выдача_Заказчику')
+        os.makedirs(pub_dir, exist_ok=True)
+        zip_name = f'{td}_{raw_name}.zip'
+        zip_path = os.path.join(pub_dir, zip_name)
+
+        used_names = set()
+        lines = list((
+            '====================================================',
+            f'ОПИСЬ ПЕРЕДАВАЕМОЙ ДОКУМЕНТАЦИИ',
+            f'Объект: {self.selected_project}',
+            f'Дата и время сборки: {datetime.now().strftime("%Y-%m-%d %H:%M")}',
+            f'Количество файлов: {len(picked)}',
+            '====================================================',
+            ''
+        ))
+        total_bytes = 0
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            idx = 1
+            for it in picked:
+                fp = it.get('path')
+                arc_name = it.get('name')
+                if arc_name.lower() in used_names:
+                    parent_tag = re.sub(r'[\\/:*?"<>|]', '_', os.path.basename(os.path.dirname(fp)))
+                    arc_name = f'{parent_tag}_{arc_name}'
+                used_names.add(arc_name.lower())
+                zf.write(fp, arc_name)
+                sz = it.get('size')
+                total_bytes += sz
+                extra_info = ''
+                if arc_name.lower().endswith('.pdf'):
+                    try:
+                        pages_cnt = len(PdfReader(fp).pages)
+                        extra_info = f' | Листов: {pages_cnt}'
+                    except Exception:
+                        pass
+                lines.append(f'{idx}. {arc_name}  [{fmt_size(sz)}{extra_info}]')
+                idx += 1
+            lines.append('')
+            lines.append(f'Итоговый размер файлов без сжатия: {fmt_size(total_bytes)}')
+            zf.writestr('_Состав_передачи.txt', '\n'.join(lines).encode('utf-8'))
+
+        os.startfile(pub_dir)
+        messagebox.showinfo('Готово', f'Архив {zip_name} собран!\nВключено файлов: {len(picked)} (+ _Состав_передачи.txt)')
+
+# FILE: ProjectHubPro.py
+    def _add_pdfs_to_merge(self):
+        init_dir = os.path.join(self._paths().get('projs'), self.selected_project) if self.selected_project else self._paths().get('projs')
+        files = filedialog.askopenfilenames(title='Выберите PDF файлы для склейки', initialdir=init_dir, filetypes=[('PDF файлы', '*.pdf')])
+        for f in files:
+            if f not in self.merge_pdf_paths:
+                self.merge_pdf_paths.append(f)
+        self._render_merge_list()
+
+    def _import_checked_pdfs_to_merge(self):
+        added = 0
+        for it in self.zip_file_vars:
+            if it.get('var').get() and it.get('name').lower().endswith('.pdf'):
+                fp = it.get('path')
+                if fp not in self.merge_pdf_paths:
+                    self.merge_pdf_paths.append(fp)
+                    added += 1
+        self._render_merge_list()
+        if added == 0:
+            messagebox.showinfo('Подсказка', 'Отметьте галочками нужные PDF-файлы в списке слева или нажмите «+ Добавить PDF».')
+
+    def _clear_merge_list(self):
+        self.merge_pdf_paths.clear()
+        self._render_merge_list()
+
+    def _move_merge_item(self, idx, delta):
+        new_idx = idx + delta
+        if 0 <= new_idx < len(self.merge_pdf_paths):
+            item = self.merge_pdf_paths.pop(idx)
+            self.merge_pdf_paths.insert(new_idx, item)
+            self._render_merge_list()
+
+    def _remove_merge_item(self, idx):
+        if 0 <= idx < len(self.merge_pdf_paths):
+            self.merge_pdf_paths.pop(idx)
+            self._render_merge_list()
+
+    def _render_merge_list(self):
+        for w in self.merge_scroll.winfo_children():
+            w.destroy()
+        for idx, fp in enumerate(self.merge_pdf_paths):
+            row = ctk.CTkFrame(self.merge_scroll)
+            row.pack(fill='x', pady=2)
+            ctk.CTkLabel(row, text=f'{idx + 1}. {os.path.basename(fp)}', anchor='w', width=215).pack(side='left', padx=4)
+            ctk.CTkButton(row, text='▲', width=26, height=24, fg_color='gray30', command=lambda i=idx: self._move_merge_item(i, -1)).pack(side='left', padx=1)
+            ctk.CTkButton(row, text='▼', width=26, height=24, fg_color='gray30', command=lambda i=idx: self._move_merge_item(i, 1)).pack(side='left', padx=1)
+            ctk.CTkButton(row, text='✖', width=26, height=24, fg_color='#922b21', command=lambda i=idx: self._remove_merge_item(i)).pack(side='left', padx=1)
+
+    def _merge_pdfs_now(self):
+        if not self.selected_project:
+            messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
+            return
+        if len(self.merge_pdf_paths) < 2:
+            messagebox.showwarning('Внимание', 'Добавьте минимум 2 PDF-файла для склейки в альбом!')
+            return
+        raw_name = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', self.ent_album_name.get().strip())) or 'Альбом'
+        td = datetime.now().strftime('%Y-%m-%d')
+        pub_dir = os.path.join(self._paths().get('projs'), self.selected_project, '04_[PDF]_Выдача_Заказчику', f'{td}_{raw_name}')
+        os.makedirs(pub_dir, exist_ok=True)
+        out_pdf = os.path.join(pub_dir, f'{td}_{raw_name}.pdf')
+
+        writer = PdfWriter()
+        total_pages = 0
+        for fp in self.merge_pdf_paths:
+            if os.path.exists(fp):
+                reader = PdfReader(fp)
+                for page in reader.pages:
+                    writer.add_page(page)
+                    total_pages += 1
+        with open(out_pdf, 'wb') as f_out:
+            writer.write(f_out)
+
+        self._load_proj_files()
+        os.startfile(pub_dir)
+        messagebox.showinfo('Готово', f'Альбом {td}_{raw_name}.pdf успешно склеен!\nИтого страниц: {total_pages}')
+
+# FILE: ProjectHubPro.py
     def _on_soft_change(self):
         self._reload_templates()
 
@@ -431,7 +659,6 @@ class ProjectHubPro(ctk.CTk):
                 res += '_' + t
         return res
 
-# FILE: ProjectHubPro.py
     def _create_new_obj(self):
         raw = self.ent_new_obj.get().strip()
         if not raw:
@@ -568,11 +795,11 @@ class ProjectHubPro(ctk.CTk):
             os.makedirs(os.path.join(target_proj, folder_name), exist_ok=True)
             msg = f'Создана новая папка: {folder_name}'
 
+        self._load_proj_files()
         os.startfile(target_proj)
         if msg:
             messagebox.showinfo('Готово', msg)
 
-# FILE: ProjectHubPro.py
     def _create_pub_dir(self):
         if not self.selected_project:
             messagebox.showwarning('Внимание', 'Сначала выберите проект в списке слева!')
@@ -599,6 +826,7 @@ class ProjectHubPro(ctk.CTk):
         os.makedirs(tsurv, exist_ok=True)
         os.startfile(tsurv)
 
+# FILE: ProjectHubPro.py
     def _sort_backups_all(self):
         pdir = self._paths().get('projs')
         moved = 0
@@ -616,6 +844,7 @@ class ProjectHubPro(ctk.CTk):
                             moved += 1
                         except Exception:
                             pass
+        self._load_proj_files()
         messagebox.showinfo('Готово', f'Рабочие папки очищены!\nПеренесено копий в Backup: {moved}')
 
     def _clean_selected_proj(self):
@@ -633,6 +862,7 @@ class ProjectHubPro(ctk.CTk):
                         deleted += 1
                     except Exception:
                         pass
+        self._load_proj_files()
         messagebox.showinfo('Готово', f'Мусор в проекте {self.selected_project} удален!\nУдалено файлов: {deleted}')
 
     def scan_pdfs_async(self):
@@ -680,7 +910,6 @@ class ProjectHubPro(ctk.CTk):
             res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
         self.after(0, lambda: self._render_pdfs(res))
 
-# FILE: ProjectHubPro.py
     def _render_pdfs(self, res):
         for w in self.pdf_scroll.winfo_children():
             w.destroy()
@@ -704,6 +933,7 @@ class ProjectHubPro(ctk.CTk):
             self.pdf_items.append({'sel': v, 'd': it, 'pm': pm, 'se': se, 'de': de})
         self.status.configure(text=f'Файлов: {len(res)}')
 
+# FILE: ProjectHubPro.py
     def _run_pdfs(self):
         paths = self._paths()
         pdir = paths.get('projs')
@@ -724,6 +954,7 @@ class ProjectHubPro(ctk.CTk):
                 lf.write(f"{datetime.now()} | {d.get('fn')} -> {nn}\n")
             cnt += 1
         self.scan_pdfs_async()
+        self._load_proj_files()
         messagebox.showinfo('Готово', f'Разложено: {cnt}')
 
     def _save_sett(self):
@@ -731,72 +962,4 @@ class ProjectHubPro(ctk.CTk):
         self.cfg['local_drive'] = self.ent_ldrive.get().strip() or 'D:'
         self.cfg['update_url'] = self.ent_url.get().strip()
         al = {}
-        for l in self.txt_al.get('1.0', 'end').splitlines():
-            if '=' in l:
-                p = l.split('=', 1)
-                al[p.__getitem__(0).strip()] = p.__getitem__(1).strip()
-        self.cfg['aliases'] = al
-        save_cfg(self.cfg)
-        self._ensure_base_dirs()
-        self.refresh_projects()
-        messagebox.showinfo('Сохранено', 'Настройки применены!')
-
-    def _toggle_auto(self):
-        self.cfg['autopilot'] = self.auto_var.get()
-        save_cfg(self.cfg)
-        if self.auto_var.get():
-            threading.Thread(target=self._auto_loop, daemon=True).start()
-
-    def _auto_loop(self):
-        while self.auto_var.get():
-            time.sleep(6)
-            self.after(0, self.scan_pdfs_async)
-
-    def _on_close(self):
-        if self.auto_var.get() and HAS_TRAY:
-            self.withdraw()
-            if not self.tray:
-                img = Image.new('RGB', (64, 64), (31, 139, 76))
-                menu = pystray.Menu(
-                    pystray.MenuItem('Открыть', lambda: self.after(0, self.deiconify), default=True),
-                    pystray.MenuItem('Выход', lambda: os._exit(0))
-                )
-                self.tray = pystray.Icon('PH', img, 'ProjectHub', menu)
-                threading.Thread(target=self.tray.run, daemon=True).start()
-        else:
-            self.destroy()
-
-    def check_upd_async(self):
-        threading.Thread(target=self._chk_upd, daemon=True).start()
-
-    def _chk_upd(self):
-        u = self.cfg.get('update_url', '').strip()
-        if u.startswith('http'):
-            try:
-                raw_data = urllib.request.urlopen(u, timeout=5).read().decode('utf-8-sig')
-                inf = json.loads(raw_data)
-                if inf.get('version', APP_VERSION) > APP_VERSION:
-                    self.remote_exe = inf.get('exe_url')
-                    self.after(0, lambda v=inf.get('version'): (self.btn_upd.configure(text=f'Обновить v{v}'), self.btn_upd.pack(side='right', padx=10)))
-            except Exception:
-                pass
-
-    def _do_upd(self):
-        if not self.remote_exe or not getattr(sys, 'frozen', False):
-            return
-        ne = sys.executable + '.new'
-        urllib.request.urlretrieve(self.remote_exe, ne)
-        ub = os.path.join(APP_DATA, 'u.bat')
-        with open(ub, 'w') as f:
-            f.write(f'@echo off\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\nstart "" "{sys.executable}"\n')
-        subprocess.Popen(ub, shell=True)
-        os._exit(0)
-
-
-if __name__ == '__main__':
-    try:
-        ProjectHubPro().mainloop()
-    except Exception:
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror('Ошибка запуска ProjectHub Pro', traceback.format_exc())
+        for l in self.txt_al.get
