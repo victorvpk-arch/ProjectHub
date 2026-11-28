@@ -1,3 +1,4 @@
+# PART1
 import os
 import re
 import sys
@@ -78,7 +79,7 @@ def save_cfg(c):
     with open(CFG_FILE, 'w', encoding='utf-8') as f:
         json.dump(c, f, ensure_ascii=False, indent=4)
 
-
+# PART2
 class ProjectHubPro(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -195,6 +196,7 @@ class ProjectHubPro(ctk.CTk):
             if not q or q in p.lower():
                 ctk.CTkButton(self.p_scroll, text=p, anchor='w', fg_color='transparent', text_color=('gray10', 'gray90'), height=28, command=lambda f=p: os.startfile(os.path.join(pdir, f))).pack(fill='x')
 
+# PART3
     def scan_pdfs_async(self):
         threading.Thread(target=self._scan_work, daemon=True).start()
 
@@ -229,10 +231,135 @@ class ProjectHubPro(ctk.CTk):
                         bsc = sc
                         bproj = pr
             sec = 'ПДФ'
+            if re.search(r'(^|[\s_\-\.])АР([\s_\-\.\d]|$)|архитектур|фасад', blob, re.I):
+                sec = 'АР'
+            elif re.search(r'(^|[\s_\-\.])КР([\s_\-\.\d]|$)|конструктив|кровл|панел', blob, re.I):
+                sec = 'КР'
+            elif re.search(r'(^|[\s_\-\.])КЖ([\s_\-\.\d]|$)|фундамент|плита|армир', blob, re.I):
+                sec = 'КЖ'
+            desc = re.sub(r'\s+', '_', re.sub(r'\s*\(\d+\)', '', base)).strip('_')
+            res.append({'fn': fn, 'fp': fp, 'ym': ym, 'proj': bproj, 'sec': sec, 'desc': desc})
+        self.after(0, lambda: self._render_pdfs(res))
+
+    def _render_pdfs(self, res):
+        for w in self.pdf_scroll.winfo_children():
+            w.destroy()
+        self.pdf_items.clear()
+        opts = ['09_Неопределенный_проект (Карантин)'] + self.project_list
+        for it in res:
+            r = ctk.CTkFrame(self.pdf_scroll)
+            r.pack(fill='x', pady=3)
+            v = tk.BooleanVar(value=True)
+            ctk.CTkCheckBox(r, text='', variable=v, width=24).pack(side='left', padx=6)
+            ctk.CTkLabel(r, text=it['fn'], width=220, anchor='w').pack(side='left', padx=4)
+            pm = ctk.CTkOptionMenu(r, values=opts, width=240)
+            pm.set(it['proj'])
+            pm.pack(side='left', padx=4)
+            se = ctk.CTkEntry(r, width=55)
+            se.insert(0, it['sec'])
+            se.pack(side='left', padx=4)
+            de = ctk.CTkEntry(r, width=200)
+            de.insert(0, it['desc'])
+            de.pack(side='left', fill='x', expand=True, padx=4)
+            self.pdf_items.append({'sel': v, 'd': it, 'pm': pm, 'se': se, 'de': de})
+        self.status.configure(text=f'Файлов: {len(res)}')
+
+    def _run_pdfs(self):
+        _, _, pdir, _, qdir, log = self._paths()
+        cnt = 0
+        for x in self.pdf_items:
+            if not x['sel'].get():
+                continue
+            d = x['d']
+            pc = x['pm'].get()
+            tdir = qdir if pc.startswith('09_Неопределенный') else os.path.join(pdir, pc, self.cfg.get('target_pdf_subfolder', '00_Входящие_PDF_и_ТЗ'))
+            os.makedirs(tdir, exist_ok=True)
+            obj = 'Неопределен' if pc.startswith('09_Неопределенный') else re.sub(r'^20\d{2}[_\-\s]*\d{2}[_\-\s]*', '', pc).replace(' ', '-')
+            nn = re.sub(r'[\\/:*?"<>|]', '-', f"{d['ym']}_{obj}_{x['se'].get()}_{x['de'].get()}.pdf")
+            shutil.move(d['fp'], os.path.join(tdir, nn))
+            with open(log, 'a', encoding='utf-8') as lf:
+                lf.write(f"{datetime.now()} | {d['fn']} -> {nn}\n")
+            cnt += 1
+        self.scan_pdfs_async()
+        messagebox.showinfo('Готово', f'Разложено: {cnt}')
+
+    def _build_proj(self):
+        raw = self.ent_pname.get().strip()
+        if not raw:
+            return
+        _, _, pdir, _, _, _ = self._paths()
+        clean = re.sub(r'[\\/:*?"<>|]', '-', re.sub(r'\s+', '_', raw))
+        fn = clean if re.match(r'^20\d{2}_\d{2}_', clean) else f"{datetime.now().strftime('%Y_%m')}_{clean}"
+        pp = os.path.join(pdir, fn)
+        for s in self.cfg.get('subfolders', '').splitlines():
+            if s.strip():
+                os.makedirs(os.path.join(pp, s.strip()), exist_ok=True)
+        self.refresh_projects()
+        messagebox.showinfo('Готово', f'Папка {fn} создана/обновлена!')
+
+    def _save_sett(self):
+        self.cfg['root_dir'] = self.ent_root.get().strip()
+        self.cfg['update_url'] = self.ent_url.get().strip()
+        al = {}
+        for l in self.txt_al.get('1.0', 'end').splitlines():
+            if '=' in l:
+                p = l.split('=', 1)
+                al[p[0].strip()] = p[1].strip()
+        self.cfg['aliases'] = al
+        save_cfg(self.cfg)
+        self._ensure_dirs()
+        self.refresh_projects()
+
+    def _toggle_auto(self):
+        self.cfg['autopilot'] = self.auto_var.get()
+        save_cfg(self.cfg)
+        if self.auto_var.get():
+            threading.Thread(target=self._auto_loop, daemon=True).start()
+
+    def _auto_loop(self):
+        while self.auto_var.get():
+            time.sleep(6)
+            self.after(0, self.scan_pdfs_async)
+
+    def _on_close(self):
+        if self.auto_var.get() and HAS_TRAY:
+            self.withdraw()
+            if not self.tray:
+                img = Image.new('RGB', (64, 64), (31, 139, 76))
+                menu = pystray.Menu(
+                    pystray.MenuItem('Открыть', lambda: self.after(0, self.deiconify), default=True),
+                    pystray.MenuItem('Выход', lambda: os._exit(0))
+                )
+                self.tray = pystray.Icon('PH', img, 'ProjectHub', menu)
+                threading.Thread(target=self.tray.run, daemon=True).start()
+        else:
+            self.destroy()
+
+    def check_upd_async(self):
+        threading.Thread(target=self._chk_upd, daemon=True).start()
+
+    def _chk_upd(self):
+        u = self.cfg.get('update_url', '').strip()
+        if u.startswith('http'):
+            try:
+                inf = json.loads(urllib.request.urlopen(u, timeout=5).read().decode('utf-8'))
+                if inf.get('version', APP_VERSION) > APP_VERSION:
+                    self.remote_exe = inf.get('exe_url')
+                    self.after(0, lambda v=inf.get('version'): (self.btn_upd.configure(text=f'Обновить v{v}'), self.btn_upd.pack(side='right', padx=10)))
+            except Exception:
+                pass
+
+    def _do_upd(self):
+        if not self.remote_exe or not getattr(sys, 'frozen', False):
+            return
+        ne = sys.executable + '.new'
+        urllib.request.urlretrieve(self.remote_exe, ne)
+        ub = os.path.join(APP_DATA, 'u.bat')
+        with open(ub, 'w') as f:
+            f.write(f'@echo off\ntimeout /t 2 >nul\nmove /y "{ne}" "{sys.executable}"\nstart "" "{sys.executable}"\n')
+        subprocess.Popen(ub, shell=True)
+        os._exit(0)
 
 
-<FollowUp>
-Нажмите **«Копировать»** в правом верхнем углу рамки с кодом, вставьте в **`ProjectHubPro.py`** на GitHub и напишите, когда загорится зелёная галочка.
-</FollowUp>
-
-powershell -NoProfile -Command "$j='const b=document.createElement(\"div\");b.style.cssText=\"position:fixed;bottom:18px;right:18px;z-index:999999;background:#1e1e1e;padding:10px;border-radius:10px;\";b.innerHTML=\"<button id=bs style=background:#2980b9;color:#fff;border:none;padding:10px 14px;border-radius:6px;cursor:pointer;font-weight:bold>Скачать ProjectHubPro.py</button>\";document.body.appendChild(b);document.getElementById(\"bs\").onclick=()=>{const m=document.querySelectorAll(\"[data-message-author-role=model], .model-response-text, main\");const root=m.length?m[m.length-1]:document.body;const ls=root.querySelectorAll(\"pre code\");let c=\"\";ls.forEach(el=>{if(el.textContent.includes(\"import \")||el.textContent.includes(\"def \")||el.textContent.includes(\"__main__\"))c+=el.textContent+\"\n\";});if(!c)return alert(\"Код не найден!\");const a=document.createElement(\"a\");a.href=URL.createObjectURL(new Blob([c],{type:\"text/plain;charset=utf-8\"}));a.download=\"ProjectHubPro.py\";a.click();};';[IO.File]::WriteAllText('C:\PH_Bridge\ext\content.js',$j,[Text.UTF8Encoding]::new($false))"
+if __name__ == '__main__':
+    ProjectHubPro().mainloop()
